@@ -23,19 +23,27 @@ if not DATABASE_URL:
 
 app = FastAPI(title="Каталог виробів")
 
-# Код и строка с кодом — скрываем с витрины для покупателей
 CODE_LINE_RE = re.compile(
     r"^[ \t]*(?:код|штрихкод)[ \t]*[:\-]?[ \t]*[\d ]+[ \t]*$",
     re.IGNORECASE | re.MULTILINE,
 )
-PRICE_EXTRACT_RE = re.compile(
-    r"(?:Ціна[ \t]*:?[ \t]*)?"
+
+PRICE_LABELED_RE = re.compile(
+    r"\bцін[аиу][ \t]*[:\-]?[ \t]*(\d{1,3}(?:[ \u00a0]\d{3})+(?:[.,]\d+)?|\d+(?:[.,]\d+)?)",
+    re.IGNORECASE,
+)
+PRICE_CURRENCY_RE = re.compile(
     r"(\d{1,3}(?:[ \u00a0]\d{3})+(?:[.,]\d+)?|\d+(?:[.,]\d+)?)"
     r"[ \t]*(?:грнн|грн\.?|uah|₴)",
     re.IGNORECASE,
 )
 
-# Определение металла: Золото / Срібло
+WEIGHT_EXTRACT_RE = re.compile(
+    r"(?:ваг[аиу][ \t]*[:\-]?[ \t]*)?"
+    r"(\d+(?:[.,]\d+)?)[ \t]*(?:г\.?|гр\.?|грам[а-яіїєґ]*|g)\b",
+    re.IGNORECASE,
+)
+
 GOLD_RE = re.compile(
     r"(?:\bзолот[а-яіїєґ]*\b|\b(?:375|500|583|585|750|900|958)\b)",
     re.IGNORECASE,
@@ -45,7 +53,8 @@ SILVER_RE = re.compile(
     re.IGNORECASE,
 )
 
-# Определение подкатегорий (обручки проверяем раньше каблучок)
+PRICE_PER_GRAM_THRESHOLD = 1000.0
+
 SUBCATEGORIES = [
     ("obruchky", "Обручки"),
     ("kabluchky", "Каблучки"),
@@ -64,7 +73,6 @@ SUBCAT_PATTERNS = [
     ("pidvisky", re.compile(r"\b(?:підвіс[а-яіїєґ]*|подвес[а-яіїєґ]*|кулон[а-яіїєґ]*|хрест[а-яіїєґ]*|крест[а-яіїєґ]*|ладанк[а-яіїєґ]*)\b", re.IGNORECASE)),
 ]
 
-# Простой кэш картинок из Telegram в памяти (до ~250 фото, TTL 24 часа)
 PHOTO_CACHE_MAX = 250
 PHOTO_CACHE_TTL = 86400.0
 _photo_cache: "OrderedDict[str, tuple[float, bytes, str]]" = OrderedDict()
@@ -86,32 +94,8 @@ def clean_caption_for_catalog(raw_caption: str) -> str:
     return text
 
 
-def detect_metal(caption: str) -> str:
-    if not caption:
-        return ""
-    if SILVER_RE.search(caption):
-        return "silver"
-    if GOLD_RE.search(caption):
-        return "gold"
-    return ""
-
-
-def detect_subcategory(caption: str) -> str:
-    if not caption:
-        return ""
-    for slug, pattern in SUBCAT_PATTERNS:
-        if pattern.search(caption):
-            return slug
-    return ""
-
-
-def parse_price_value(caption: str) -> float | None:
-    if not caption:
-        return None
-    m = PRICE_EXTRACT_RE.search(caption)
-    if not m:
-        return None
-    cleaned = m.group(1).replace("\u00a0", "").replace(" ", "")
+def _parse_num(raw_num: str) -> float | None:
+    cleaned = raw_num.replace("\u00a0", "").replace(" ", "")
     if "," in cleaned and "." in cleaned:
         if cleaned.rfind(",") > cleaned.rfind("."):
             cleaned = cleaned.replace(".", "").replace(",", ".")
@@ -124,6 +108,49 @@ def parse_price_value(caption: str) -> float | None:
         return val if val > 0 else None
     except ValueError:
         return None
+
+
+def parse_price_value(caption: str) -> float | None:
+    if not caption:
+        return None
+    m = PRICE_LABELED_RE.search(caption) or PRICE_CURRENCY_RE.search(caption)
+    if not m:
+        return None
+    return _parse_num(m.group(1))
+
+
+def parse_weight_value(caption: str) -> float | None:
+    if not caption:
+        return None
+    m = WEIGHT_EXTRACT_RE.search(caption)
+    if not m:
+        return None
+    return _parse_num(m.group(1))
+
+
+def detect_metal(caption: str, price_num: float | None = None) -> str:
+    if not caption:
+        return ""
+    if SILVER_RE.search(caption):
+        return "silver"
+    if GOLD_RE.search(caption):
+        return "gold"
+
+    weight = parse_weight_value(caption)
+    if price_num is not None and weight is not None and weight > 0:
+        price_per_gram = price_num / weight
+        return "silver" if price_per_gram < PRICE_PER_GRAM_THRESHOLD else "gold"
+
+    return ""
+
+
+def detect_subcategory(caption: str) -> str:
+    if not caption:
+        return ""
+    for slug, pattern in SUBCAT_PATTERNS:
+        if pattern.search(caption):
+            return slug
+    return ""
 
 
 def fetch_all_items() -> list[dict]:
@@ -151,7 +178,7 @@ def fetch_all_items() -> list[dict]:
                 "code": r["code"],
                 "photo": r["photo"],
                 "caption": clean_cap,
-                "metal": detect_metal(clean_cap),
+                "metal": detect_metal(clean_cap, price_num),
                 "subcat": detect_subcategory(clean_cap),
                 "price_num": price_num,
                 "updated_at": float(r["updated_at"] or 0.0),
@@ -361,7 +388,7 @@ def catalog_page(
         "  .grid { max-width: 1200px; margin: 18px auto 40px; padding: 0 20px; display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 16px; }\n"
         "  .card { background: var(--card); border: 1px solid var(--border); border-radius: 14px; overflow: hidden; display: flex; flex-direction: column; }\n"
         "  .photo-wrap { width: 100%; aspect-ratio: 1 / 1; background: #eef0f4; cursor: pointer; overflow: hidden; position: relative; }\n"
-        "  .photo-wrap img { width: 100%; height: 100%; object-fit: cover; display: block; }\n"
+        "  .photo-wrap img { width: 100%; height: 100%; object-fit: contain; display: block; }\n"
         "  .photo-fallback { width: 100%; height: 100%; align-items: center; justify-content: center; color: var(--muted); font-size: 13px; padding: 12px; text-align: center; }\n"
         "  .card-body { padding: 14px; font-size: 14px; line-height: 1.45; white-space: normal; word-break: break-word; }\n"
         "  .empty { grid-column: 1 / -1; background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 36px; text-align: center; color: var(--muted); }\n"
