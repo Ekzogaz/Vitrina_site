@@ -6,9 +6,11 @@
   --muted: #6b645c;
   --border: #e8e1d7;
   --gold: #b4833e;
+  --gold-dark: #8c5e1c;
   --gold-light: #f9f3e8;
   --gold-border: #e6d2b1;
   --silver: #5b6777;
+  --silver-dark: #434e5d;
   --silver-light: #eef2f6;
   --silver-border: #cfd8e3;
   --shadow-sm: 0 2px 10px rgba(28, 25, 23, 0.04);
@@ -130,7 +132,6 @@ h1 {
 }
 
 .tab-btn:hover {
-  border-color: var(--gold);
   transform: translateY(-1px);
 }
 
@@ -143,6 +144,7 @@ h1 {
   color: var(--muted);
 }
 
+/* Вкладка «Всі вироби» */
 .tab-btn.active {
   background: var(--text);
   color: #ffffff;
@@ -154,6 +156,63 @@ h1 {
   color: #ffffff;
 }
 
+/* Вкладка «Золото» */
+.tab-btn.tab-gold {
+  background: linear-gradient(180deg, #fffdf8 0%, var(--gold-light) 100%);
+  color: var(--gold-dark);
+  border-color: var(--gold-border);
+}
+
+.tab-btn.tab-gold .pill-count {
+  background: rgba(180, 131, 62, 0.16);
+  color: var(--gold-dark);
+}
+
+.tab-btn.tab-gold:hover {
+  border-color: var(--gold);
+}
+
+.tab-btn.tab-gold.active {
+  background: linear-gradient(135deg, #d4a359 0%, #a8762c 100%);
+  color: #ffffff;
+  border-color: #9e6e26;
+  box-shadow: 0 4px 12px rgba(180, 131, 62, 0.32);
+}
+
+.tab-btn.tab-gold.active .pill-count {
+  background: rgba(255, 255, 255, 0.24);
+  color: #ffffff;
+}
+
+/* Вкладка «Срібло» */
+.tab-btn.tab-silver {
+  background: linear-gradient(180deg, #fbfcfd 0%, var(--silver-light) 100%);
+  color: var(--silver-dark);
+  border-color: var(--silver-border);
+}
+
+.tab-btn.tab-silver .pill-count {
+  background: rgba(91, 103, 119, 0.15);
+  color: var(--silver-dark);
+}
+
+.tab-btn.tab-silver:hover {
+  border-color: var(--silver);
+}
+
+.tab-btn.tab-silver.active {
+  background: linear-gradient(135deg, #8b99ab 0%, #556273 100%);
+  color: #ffffff;
+  border-color: #4b5766;
+  box-shadow: 0 4px 12px rgba(91, 103, 119, 0.28);
+}
+
+.tab-btn.tab-silver.active .pill-count {
+  background: rgba(255, 255, 255, 0.24);
+  color: #ffffff;
+}
+
+/* Подкатегории и маленькие иконки */
 .subcat-chips {
   display: flex;
   flex-wrap: wrap;
@@ -172,8 +231,24 @@ h1 {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 4px;
+  gap: 6px;
   transition: all 0.16s ease;
+}
+
+.cat-icon {
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--gold);
+}
+
+.cat-icon svg {
+  width: 14px;
+  height: 14px;
+  display: block;
 }
 
 .chip-btn span {
@@ -192,6 +267,10 @@ h1 {
   border-color: var(--gold);
   font-weight: 600;
   box-shadow: 0 3px 10px rgba(180, 131, 62, 0.25);
+}
+
+.chip-btn.active .cat-icon {
+  color: #ffffff;
 }
 
 .chip-btn.active span {
@@ -507,10 +586,17 @@ h1 {
 
   .chip-btn {
     width: 100%;
-    padding: 8px 10px;
-    font-size: 12.5px;
+    padding: 8px 8px;
+    font-size: 12px;
     border-radius: 12px;
     white-space: nowrap;
+    gap: 5px;
+  }
+
+  .cat-icon,
+  .cat-icon svg {
+    width: 13px;
+    height: 13px;
   }
 
   .filters {
