@@ -48,12 +48,20 @@ WEIGHT_EXTRACT_RE = re.compile(
 )
 
 # Определение металла по тексту/пробе: Золото / Срібло (включая пробы со звёздочкой 585*, 925*)
-GOLD_RE = re.compile(
-    r"(?:\bзолот[а-яіїєґ]*\b|\b(?:375|500|583|585|750|900|958)(?![\d]))",
+GOLD_WORD_RE = re.compile(r"\bзолот[а-яіїєґ]*\b", re.IGNORECASE)
+SILVER_WORD_RE = re.compile(r"\b(?:сріб[а-яіїєґ]*|серебр[а-яіїєґ]*)\b", re.IGNORECASE)
+
+GOLD_HALLMARK_RE = re.compile(
+    r"(?:\bпроб[аиу]?[ \t]*[:\-]?[ \t]*)?\b(?:375|500|583|585|750|900|958)(?![\d])",
     re.IGNORECASE,
 )
-SILVER_RE = re.compile(
-    r"(?:\bсріб[а-яіїєґ]*\b|\bсеребр[а-яіїєґ]*\b|\b(?:800|830|875|925)(?![\d]))",
+# Для 925 требуем либо явное указание пробы / контекста серебра, либо отсутствие ценового префикса
+SILVER_HALLMARK_RE = re.compile(
+    r"(?:\bпроб[аиу]?[ \t]*[:\-]?[ \t]*)?\b(?:800|830|875)(?![\d])|\bпроб[аиу]?[ \t]*[:\-]?[ \t]*925(?![\d])",
+    re.IGNORECASE,
+)
+SILVER_925_STANDALONE_RE = re.compile(
+    r"(?<!ціна\s)(?<!ціна:\s)(?<!\d\s)(?<!\d)\b925\b(?![\d\s]*(?:грнн|грн\.?|uah|₴))",
     re.IGNORECASE,
 )
 
@@ -135,14 +143,41 @@ def parse_weight_value(caption: str) -> float | None:
     return _parse_num(m.group(1))
 
 
+def _strip_price_mentions(text: str) -> str:
+    # Убираем строки/фрагменты с ценой, чтобы числа вроде "7 925 грн" не принимались за пробу серебра
+    cleaned = PRICE_LABELED_RE.sub(" ", text)
+    cleaned = PRICE_CURRENCY_RE.sub(" ", cleaned)
+    return cleaned
+
+
 def detect_metal(caption: str, price_num: float | None = None) -> str:
     if not caption:
         return ""
-    if SILVER_RE.search(caption):
-        return "silver"
-    if GOLD_RE.search(caption):
-        return "gold"
 
+    # 1. Сначала проверяем явное указание пробы (например "Проба 585*" или "Проба 925*")
+    m_gold_hallmark = GOLD_HALLMARK_RE.search(caption)
+    m_silver_hallmark = SILVER_HALLMARK_RE.search(caption)
+    if m_gold_hallmark and not m_silver_hallmark:
+        return "gold"
+    if m_silver_hallmark and not m_gold_hallmark:
+        return "silver"
+    if m_gold_hallmark and m_silver_hallmark:
+        return "gold" if m_gold_hallmark.start() <= m_silver_hallmark.start() else "silver"
+
+    # 2. Проверяем явные слова "золото / срібло"
+    has_gold_word = bool(GOLD_WORD_RE.search(caption))
+    has_silver_word = bool(SILVER_WORD_RE.search(caption))
+    if has_gold_word and not has_silver_word:
+        return "gold"
+    if has_silver_word and not has_gold_word:
+        return "silver"
+
+    # 3. Проверяем отдельное число 925 уже без ценовых фрагментов ("7 925 грн")
+    no_price_text = _strip_price_mentions(caption)
+    if SILVER_925_STANDALONE_RE.search(no_price_text):
+        return "silver"
+
+    # 4. Запасное правило по цене за грамм: < 1000 грн/г -> срібло, >= 1000 грн/г -> золото
     weight = parse_weight_value(caption)
     if price_num is not None and weight is not None and weight > 0:
         price_per_gram = price_num / weight
