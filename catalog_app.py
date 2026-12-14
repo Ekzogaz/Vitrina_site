@@ -35,7 +35,7 @@ CODE_LINE_RE = re.compile(
     re.IGNORECASE | re.MULTILINE,
 )
 
-# Строка с ценой (убираем из текста описания, так как цена выводится в шапке карточки)
+# Строка с ценой (убираем из текста описания, так как цена выводится по центру в рамке)
 PRICE_LINE_RE = re.compile(
     r".*\bц[іi]н[аиу]\b.*",
     re.IGNORECASE,
@@ -59,7 +59,13 @@ WEIGHT_EXTRACT_RE = re.compile(
     re.IGNORECASE,
 )
 
-# Определение металла по тексту/пробе: Золото / Срібло (включая пробы со звёздочкой 585*, 925*)
+# Извлечение размера: например "Розмір 17.5", "Размер 18", "Розмір 50 см"
+SIZE_EXTRACT_RE = re.compile(
+    r"\b(?:розмір|размер|р-р|розм\.?)[ \t]*[:\-]?[ \t]*(\d+(?:[.,]\d+)?(?:\s*(?:см|мм))?)",
+    re.IGNORECASE,
+)
+
+# Определение металла по тексту/пробе: Золото / Срібло
 GOLD_WORD_RE = re.compile(r"\bзолот[а-яіїєґ]*\b", re.IGNORECASE)
 SILVER_WORD_RE = re.compile(r"\b(?:сріб[а-яіїєґ]*|серебр[а-яіїєґ]*)\b", re.IGNORECASE)
 
@@ -97,6 +103,18 @@ SUBCAT_PATTERNS = [
     ("serezhky", re.compile(r"\b(?:сереж[а-яіїєґ]*|серьг[а-яіїєґ]*|пусет[а-яіїєґ]*)\b", re.IGNORECASE)),
     ("pidvisky", re.compile(r"\b(?:підвіс[а-яіїєґ]*|подвес[а-яіїєґ]*|кулон[а-яіїєґ]*|хрест[а-яіїєґ]*|крест[а-яіїєґ]*|ладанк[а-яіїєґ]*)\b", re.IGNORECASE)),
 ]
+
+# Логотип «ПЕРШИЙ ЛОМБАРД» в шапке
+FIRST_PAWNSHOP_LOGO_SVG = """<svg viewBox="0 0 180 56" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Перший Ломбард">
+  <text x="2" y="21" fill="#4b5257" font-family="Arial Black, Impact, Inter, sans-serif" font-size="20" font-weight="900" letter-spacing="-0.4">ПЕРШИЙ</text>
+  <circle cx="101" cy="4.5" r="2.6" fill="#d92b2b"/>
+  <text x="2" y="42" fill="#4b5257" font-family="Arial Black, Impact, Inter, sans-serif" font-size="18.5" font-weight="900" letter-spacing="-0.3">ЛОМБАРД</text>
+  <rect x="2" y="47" width="35" height="5" fill="#c81e1e"/>
+  <rect x="37" y="47" width="35" height="5" fill="#1d86c8"/>
+  <rect x="72" y="47" width="35" height="5" fill="#f7e84b"/>
+  <rect x="107" y="47" width="35" height="5" fill="#177a3b"/>
+  <rect x="142" y="47" width="36" height="5" fill="#8b6fb0"/>
+</svg>"""
 
 # Кэш фотографий из Telegram в памяти (до 250 фото, TTL 24 часа)
 PHOTO_CACHE_MAX = 250
@@ -171,6 +189,16 @@ def parse_weight_value(caption: str) -> float | None:
     if not m:
         return None
     return _parse_num(m.group(1))
+
+
+def parse_size_value(caption: str) -> str:
+    if not caption:
+        return ""
+    m = SIZE_EXTRACT_RE.search(caption)
+    if not m:
+        return ""
+    raw = re.sub(r"\s+", " ", m.group(1).strip()).replace(".", ",")
+    return f"Розмір {raw}"
 
 
 def _strip_price_mentions(text: str) -> str:
@@ -261,6 +289,7 @@ def fetch_all_items() -> list[dict]:
         metal = detect_metal(base_cap, price_num)
         subcat = detect_subcategory(base_cap)
         weight_num = parse_weight_value(base_cap)
+        size_label = parse_size_value(base_cap)
         display_cap = clean_caption_for_catalog(raw_cap, strip_prices=True)
 
         items.append(
@@ -272,6 +301,7 @@ def fetch_all_items() -> list[dict]:
                 "subcat": subcat,
                 "price_num": price_num,
                 "weight_num": weight_num,
+                "size_label": size_label,
                 "updated_at": float(r["updated_at"] or 0.0),
             }
         )
@@ -441,103 +471,19 @@ def catalog_page(
         photo_url = f"/photo/{urllib.parse.quote(it['photo'], safe='')}"
         caption_escaped = html.escape(it["caption"] or "Опис відсутній").replace("\n", "<br>")
 
-        badges = []
-        if it["metal"] == "gold":
-            badges.append('<span class="badge badge-gold">Золото</span>')
-        elif it["metal"] == "silver":
-            badges.append('<span class="badge badge-silver">Срібло</span>')
-
+        spec_pills = []
+        if it.get("size_label"):
+            spec_pills.append(f'<span class="spec-pill">{html.escape(it["size_label"])}</span>')
         if it["weight_num"] is not None:
             w_str = f"{it['weight_num']:g}".replace(".", ",")
-            badges.append(f'<span class="badge badge-meta">{w_str} г</span>')
+            spec_pills.append(f'<span class="spec-pill">Вага {w_str} г</span>')
 
-        badges_html = f'<div class="card-badges">{"".join(badges)}</div>' if badges else ""
+        specs_html = f'<div class="card-specs">{"".join(spec_pills)}</div>' if spec_pills else ""
         price_text = format_price_badge(it["price_num"])
         price_html = f'<div class="card-price">{html.escape(price_text)}</div>' if price_text else ""
 
         cards_html_parts.append(
             '<article class="card">'
             f'<div class="photo-wrap" onclick="openLightbox(\'{photo_url}\')">'
-            f'{badges_html}'
             f'<img src="{photo_url}" alt="Виріб" loading="lazy" onerror="this.style.display=\'none\'; this.nextElementSibling.style.display=\'flex\';">'
             '<div class="photo-fallback" style="display:none;">Фото тимчасово недоступне</div>'
-            '<div class="zoom-hint" title="Збільшити фото">&#128269;</div>'
-            '</div>'
-            '<div class="card-body">'
-            f'{price_html}'
-            f'<div class="caption">{caption_escaped}</div>'
-            '</div>'
-            '</article>'
-        )
-
-    cards_html = "\n".join(cards_html_parts) if cards_html_parts else (
-        '<div class="empty">'
-        '<div class="empty-title">Нічого не знайдено</div>'
-        '<div class="empty-sub">Спробуйте змінити фільтр або скинути пошуковий запит.</div>'
-        '</div>'
-    )
-
-    q_escaped = html.escape(q or "")
-    metal_hidden = html.escape(metal_clean)
-    cat_hidden = html.escape(cat_clean)
-    sel_new = "selected" if sort == "new" else ""
-    sel_asc = "selected" if sort == "price_asc" else ""
-    sel_desc = "selected" if sort == "price_desc" else ""
-
-    page_html = f"""<!DOCTYPE html>
-<html lang="uk">
-<head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Ювелірна вітрина — Каталог виробів</title>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/static/catalog.css?v=2">
-</head>
-<body>
-  <header>
-    <div class="header-inner">
-      <div class="brand">
-        <div class="brand-mark">&#9830;</div>
-        <h1>Ювелірна вітрина</h1>
-      </div>
-      <div class="count-badge">Показано: <b>{total_count}</b></div>
-    </div>
-  </header>
-  <nav class="nav-section">
-    <div class="metal-tabs">{metal_nav_html}</div>
-    <div class="subcat-chips">{subcat_nav_html}</div>
-  </nav>
-  <form class="filters" method="get" action="/">
-    <input type="hidden" name="metal" value="{metal_hidden}">
-    <input type="hidden" name="cat" value="{cat_hidden}">
-    <input type="text" name="q" value="{q_escaped}" placeholder="Пошук за описом (проба, вага, розмір, ціна...)">
-    <select name="sort" onchange="this.form.submit()">
-      <option value="new" {sel_new}>Спочатку нові</option>
-      <option value="price_asc" {sel_asc}>Ціна: від дешевших</option>
-      <option value="price_desc" {sel_desc}>Ціна: від дорожчих</option>
-    </select>
-    <button type="submit">Знайти</button>
-    <a class="reset" href="/">Скинути</a>
-  </form>
-  <main class="grid">{cards_html}</main>
-  <div id="lightbox" class="lightbox" onclick="closeLightbox()">
-    <img id="lightbox-img" src="" alt="Перегляд фото">
-  </div>
-  <script>
-    function openLightbox(src) {{
-      document.getElementById("lightbox-img").src = src;
-      document.getElementById("lightbox").classList.add("open");
-    }}
-    function closeLightbox() {{
-      document.getElementById("lightbox").classList.remove("open");
-    }}
-    document.addEventListener("keydown", function(e) {{
-      if (e.key === "Escape") closeLightbox();
-    }});
-  </script>
-</body>
-</html>
-"""
-    return HTMLResponse(content=page_html)
