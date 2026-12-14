@@ -283,6 +283,11 @@ def build_url(metal: str = "", cat: str = "", q: str = "", sort: str = "new") ->
     return "/?" + urllib.parse.urlencode(params)
 
 
+
+@app.get("/health")
+def health_check():
+    return {"status": "ok"}
+
 @app.get("/", response_class=HTMLResponse)
 def catalog_page(
     metal: str = Query(default="", max_length=20),
