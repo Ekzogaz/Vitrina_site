@@ -402,6 +402,11 @@ def health_check():
     return {"status": "ok"}
 
 
+@app.head("/health")
+def health_check_head():
+    return Response(status_code=200)
+
+
 @app.get("/", response_class=HTMLResponse)
 def catalog_page(
     metal: str = Query(default="", max_length=20),
