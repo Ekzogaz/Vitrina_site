@@ -7,11 +7,13 @@ import time
 import urllib.parse
 import urllib.request
 from collections import OrderedDict
+from pathlib import Path
 
 import psycopg2
 import psycopg2.extras
 from fastapi import FastAPI, HTTPException, Query, Response
 from fastapi.responses import HTMLResponse
+from fastapi.staticfiles import StaticFiles
 
 TOKEN = os.environ.get("BOT_TOKEN", "")
 DATABASE_URL = os.environ.get("DATABASE_URL", "")
@@ -22,6 +24,10 @@ if not DATABASE_URL:
     raise SystemExit("Не задана переменная окружения DATABASE_URL")
 
 app = FastAPI(title="Каталог ювелірних виробів")
+
+STATIC_DIR = Path(__file__).resolve().parent / "static"
+if STATIC_DIR.is_dir():
+    app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
 
 # Скрываем внутренний код/штрихкод с витрины для покупателей
 CODE_LINE_RE = re.compile(
@@ -61,7 +67,6 @@ GOLD_HALLMARK_RE = re.compile(
     r"(?:\bпроб[аиу]?[ \t]*[:\-]?[ \t]*)?\b(?:375|500|583|585|750|900|958)(?![\d])",
     re.IGNORECASE,
 )
-# Для 925 требуем либо явное указание пробы / контекста серебра, либо отсутствие ценового префикса
 SILVER_HALLMARK_RE = re.compile(
     r"(?:\bпроб[аиу]?[ \t]*[:\-]?[ \t]*)?\b(?:800|830|875)(?![\d])|\bпроб[аиу]?[ \t]*[:\-]?[ \t]*925(?![\d])",
     re.IGNORECASE,
@@ -169,7 +174,6 @@ def parse_weight_value(caption: str) -> float | None:
 
 
 def _strip_price_mentions(text: str) -> str:
-    # Убираем строки/фрагменты с ценой, чтобы числа вроде "7 925 грн" не принимались за пробу серебра
     cleaned = PRICE_LABELED_RE.sub(" ", text)
     cleaned = PRICE_CURRENCY_RE.sub(" ", cleaned)
     return cleaned
@@ -179,7 +183,6 @@ def detect_metal(caption: str, price_num: float | None = None) -> str:
     if not caption:
         return ""
 
-    # 1. Сначала проверяем явное указание пробы (например "Проба 585*" или "Проба 925*")
     m_gold_hallmark = GOLD_HALLMARK_RE.search(caption)
     m_silver_hallmark = SILVER_HALLMARK_RE.search(caption)
     if m_gold_hallmark and not m_silver_hallmark:
@@ -189,7 +192,6 @@ def detect_metal(caption: str, price_num: float | None = None) -> str:
     if m_gold_hallmark and m_silver_hallmark:
         return "gold" if m_gold_hallmark.start() <= m_silver_hallmark.start() else "silver"
 
-    # 2. Проверяем явные слова "золото / срібло"
     has_gold_word = bool(GOLD_WORD_RE.search(caption))
     has_silver_word = bool(SILVER_WORD_RE.search(caption))
     if has_gold_word and not has_silver_word:
@@ -197,12 +199,10 @@ def detect_metal(caption: str, price_num: float | None = None) -> str:
     if has_silver_word and not has_gold_word:
         return "silver"
 
-    # 3. Проверяем отдельное число 925 уже без ценовых фрагментов ("7 925 грн")
     no_price_text = _strip_price_mentions(caption)
     if SILVER_925_STANDALONE_RE.search(no_price_text):
         return "silver"
 
-    # 4. Запасное правило по цене за грамм: < 1000 грн/г -> срібло, >= 1000 грн/г -> золото
     weight = parse_weight_value(caption)
     if price_num is not None and weight is not None and weight > 0:
         price_per_gram = price_num / weight
@@ -256,14 +256,11 @@ def fetch_all_items() -> list[dict]:
             seen_codes.add(norm_code)
 
         raw_cap = r["caption"] or ""
-        # Сначала берём цену и металл из исходного текста (до удаления строк Ціна)
         base_cap = clean_caption_for_catalog(raw_cap, strip_prices=False)
         price_num = parse_price_value(base_cap)
         metal = detect_metal(base_cap, price_num)
         subcat = detect_subcategory(base_cap)
         weight_num = parse_weight_value(base_cap)
-
-        # Затем убираем все строки с "Ціна ..." из текста карточки
         display_cap = clean_caption_for_catalog(raw_cap, strip_prices=True)
 
         items.append(
@@ -496,415 +493,7 @@ def catalog_page(
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-<style>
-  :root {{
-    --bg: #faf8f5;
-    --surface: #ffffff;
-    --surface-soft: #f4efe8;
-    --text: #1c1917;
-    --muted: #6b645c;
-    --border: #e8e1d7;
-    --gold: #b4833e;
-    --gold-light: #f9f3e8;
-    --gold-border: #e6d2b1;
-    --silver: #5b6777;
-    --silver-light: #eef2f6;
-    --silver-border: #cfd8e3;
-    --shadow-sm: 0 2px 10px rgba(28, 25, 23, 0.04);
-    --shadow-md: 0 10px 28px rgba(28, 25, 23, 0.09);
-  }}
-  * {{ box-sizing: border-box; }}
-  body {{
-    margin: 0;
-    font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-    background: var(--bg);
-    color: var(--text);
-    -webkit-font-smoothing: antialiased;
-  }}
-
-  /* Шапка */
-  header {{
-    background: rgba(255, 255, 255, 0.92);
-    backdrop-filter: blur(12px);
-    -webkit-backdrop-filter: blur(12px);
-    border-bottom: 1px solid var(--border);
-    padding: 14px 20px;
-    position: sticky;
-    top: 0;
-    z-index: 20;
-  }}
-  .header-inner {{
-    max-width: 1240px;
-    margin: 0 auto;
-    display: flex;
-    flex-wrap: wrap;
-    gap: 12px;
-    align-items: center;
-    justify-content: space-between;
-  }}
-  .brand {{
-    display: flex;
-    align-items: center;
-    gap: 10px;
-  }}
-  .brand-mark {{
-    width: 34px;
-    height: 34px;
-    border-radius: 10px;
-    background: linear-gradient(135deg, #cfa15a 0%, #9b6c29 100%);
-    color: #fff;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    font-size: 16px;
-    box-shadow: 0 3px 10px rgba(180, 131, 62, 0.28);
-  }}
-  h1 {{
-    margin: 0;
-    font-family: "Cormorant Garamond", Georgia, serif;
-    font-size: 26px;
-    font-weight: 700;
-    letter-spacing: 0.2px;
-    color: var(--text);
-    line-height: 1.1;
-  }}
-  .count-badge {{
-    font-size: 13px;
-    font-weight: 500;
-    color: var(--muted);
-    background: var(--surface-soft);
-    padding: 6px 14px;
-    border-radius: 999px;
-    border: 1px solid var(--border);
-  }}
-  .count-badge b {{
-    color: var(--text);
-    font-weight: 700;
-  }}
-
-  /* Навигация */
-  .nav-section {{
-    max-width: 1240px;
-    margin: 18px auto 0;
-    padding: 0 20px;
-    display: flex;
-    flex-direction: column;
-    gap: 12px;
-  }}
-  .metal-tabs {{
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px;
-  }}
-   .tab-btn {{
-    text-decoration: none;
-    padding: 10px 18px;
-    border-radius: 12px;
-    font-size: 14px;
-    font-weight: 600;
-    background: var(--surface);
-    color: var(--text);
-    border: 1px solid var(--border);
-    display: inline-flex;
-    align-items: center;
-    gap: 8px;
-    transition: all 0.18s ease;
-    box-shadow: var(--shadow-sm);
-  }}
-  .tab-btn:hover {{
-    border-color: var(--gold);
-    transform: translateY(-1px);
-  }}
-  .tab-btn .pill-count {{
-    font-size: 12px;
-    font-weight: 600;
-    padding: 2px 8px;
-    border-radius: 999px;
-    background: var(--surface-soft);
-    color: var(--muted);
-  }}
-  .tab-btn.active {{
-    background: var(--text);
-    color: #ffffff;
-    border-color: var(--text);
-  }}
-  .tab-btn.active .pill-count {{
-    background: rgba(255, 255, 255, 0.18);
-    color: #ffffff;
-  }}
-
-  .subcat-chips {{
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px;
-  }}
-  .chip-btn {{
-    text-decoration: none;
-    padding: 7px 14px;
-    border-radius: 999px;
-    font-size: 13px;
-    font-weight: 500;
-    background: var(--surface);
-    color: var(--muted);
-    border: 1px solid var(--border);
-    transition: all 0.16s ease;
-  }}
-  .chip-btn span {{
-    opacity: 0.75;
-    font-size: 12px;
-  }}
-  .chip-btn:hover {{
-    border-color: var(--gold);
-    color: var(--text);
-  }}
-  .chip-btn.active {{
-    background: var(--gold);
-    color: #ffffff;
-    border-color: var(--gold);
-    font-weight: 600;
-    box-shadow: 0 3px 10px rgba(180, 131, 62, 0.25);
-  }}
-  .chip-btn.active span {{
-    opacity: 0.95;
-  }}
-
-  /* Фильтры и поиск */
-  .filters {{
-    max-width: 1240px;
-    margin: 14px auto 0;
-    padding: 0 20px;
-    display: flex;
-    flex-wrap: wrap;
-    gap: 10px;
-  }}
-  .filters input, .filters select, .filters button {{
-    height: 42px;
-    border-radius: 11px;
-    border: 1px solid var(--border);
-    background: var(--surface);
-    color: var(--text);
-    font-family: inherit;
-    font-size: 14px;
-    padding: 0 14px;
-    transition: border-color 0.16s ease, box-shadow 0.16s ease;
-  }}
-  .filters input {{
-    flex: 1 1 250px;
-    min-width: 180px;
-  }}
-  .filters input:focus, .filters select:focus {{
-    outline: none;
-    border-color: var(--gold);
-    box-shadow: 0 0 0 3px rgba(180, 131, 62, 0.14);
-  }}
-  .filters button {{
-    background: var(--gold);
-    color: #fff;
-    border: none;
-    padding: 0 20px;
-    cursor: pointer;
-    font-weight: 600;
-    box-shadow: 0 3px 10px rgba(180, 131, 62, 0.24);
-  }}
-  .filters button:hover {{
-    background: #9f7132;
-  }}
-  .filters a.reset {{
-    display: inline-flex;
-    align-items: center;
-    height: 42px;
-    padding: 0 12px;
-    color: var(--muted);
-    text-decoration: none;
-    font-size: 13px;
-    font-weight: 500;
-  }}
-  .filters a.reset:hover {{
-    color: var(--text);
-  }}
-
-  /* Сетка карточек */
-  .grid {{
-    max-width: 1240px;
-    margin: 20px auto 48px;
-    padding: 0 20px;
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(265px, 1fr));
-    gap: 18px;
-  }}
-  .card {{
-    background: var(--surface);
-    border: 1px solid var(--border);
-    border-radius: 16px;
-    overflow: hidden;
-    display: flex;
-    flex-direction: column;
-    box-shadow: var(--shadow-sm);
-    transition: transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease;
-  }}
-  .card:hover {{
-    transform: translateY(-3px);
-    box-shadow: var(--shadow-md);
-    border-color: var(--gold-border);
-  }}
-  .photo-wrap {{
-    width: 100%;
-    aspect-ratio: 1 / 1;
-    background: #ffffff;
-    border-bottom: 1px solid var(--border);
-    cursor: zoom-in;
-    overflow: hidden;
-    position: relative;
-    padding: 8px;
-  }}
-  .photo-wrap img {{
-    width: 100%;
-    height: 100%;
-    object-fit: contain;
-    display: block;
-    border-radius: 10px;
-    transition: transform 0.25s ease;
-  }}
-  .card:hover .photo-wrap img {{
-    transform: scale(1.02);
-  }}
-  .card-badges {{
-    position: absolute;
-    top: 10px;
-    left: 10px;
-    z-index: 2;
-    display: flex;
-    flex-wrap: wrap;
-    gap: 5px;
-    pointer-events: none;
-  }}
-  .badge {{
-    font-size: 11px;
-    font-weight: 600;
-    padding: 4px 9px;
-    border-radius: 999px;
-    letter-spacing: 0.2px;
-    backdrop-filter: blur(6px);
-  }}
-  .badge-gold {{
-    background: var(--gold-light);
-    color: #8a5d1f;
-    border: 1px solid var(--gold-border);
-  }}
-  .badge-silver {{
-    background: var(--silver-light);
-    color: #3f4d5e;
-    border: 1px solid var(--silver-border);
-  }}
-  .badge-meta {{
-    background: rgba(255, 255, 255, 0.92);
-    color: var(--text);
-    border: 1px solid var(--border);
-  }}
-  .zoom-hint {{
-    position: absolute;
-    right: 10px;
-    bottom: 10px;
-    width: 30px;
-    height: 30px;
-    border-radius: 50%;
-    background: rgba(255, 255, 255, 0.9);
-    border: 1px solid var(--border);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    font-size: 13px;
-    opacity: 0.75;
-    pointer-events: none;
-  }}
-  .photo-fallback {{
-    width: 100%;
-    height: 100%;
-    align-items: center;
-    justify-content: center;
-    color: var(--muted);
-    font-size: 13px;
-    padding: 12px;
-    text-align: center;
-    background: var(--surface-soft);
-    border-radius: 10px;
-  }}
-  .card-body {{
-    padding: 16px;
-    display: flex;
-    flex-direction: column;
-    gap: 10px;
-    flex: 1;
-  }}
-  .card-price {{
-    font-size: 18px;
-    font-weight: 700;
-    color: var(--gold);
-    letter-spacing: -0.2px;
-  }}
-  .caption {{
-    font-size: 13.5px;
-    line-height: 1.5;
-    color: #2c2723;
-    white-space: normal;
-    word-break: break-word;
-  }}
-
-  /* Пустое состояние */
-  .empty {{
-    grid-column: 1 / -1;
-    background: var(--surface);
-    border: 1px solid var(--border);
-    border-radius: 16px;
-    padding: 48px 24px;
-    text-align: center;
-  }}
-  .empty-title {{
-    font-family: "Cormorant Garamond", Georgia, serif;
-    font-size: 24px;
-    font-weight: 700;
-    margin-bottom: 6px;
-  }}
-  .empty-sub {{
-    font-size: 14px;
-    color: var(--muted);
-  }}
-
-  /* Лайтбокс */
-  .lightbox {{
-    display: none;
-    position: fixed;
-    inset: 0;
-    background: rgba(18, 16, 14, 0.88);
-    backdrop-filter: blur(6px);
-    z-index: 100;
-    align-items: center;
-    justify-content: center;
-    padding: 20px;
-    cursor: zoom-out;
-  }}
-  .lightbox.open {{ display: flex; }}
-  .lightbox img {{
-    max-width: 100%;
-    max-height: 90vh;
-    border-radius: 14px;
-    background: #fff;
-    box-shadow: 0 20px 50px rgba(0, 0, 0, 0.45);
-  }}
-
-  @media (max-width: 600px) {{
-    h1 {{ font-size: 22px; }}
-    .grid {{
-      grid-template-columns: repeat(auto-fill, minmax(165px, 1fr));
-      gap: 12px;
-      padding: 0 12px;
-    }}
-    .nav-section, .filters {{ padding: 0 12px; }}
-    .card-body {{ padding: 12px; gap: 8px; }}
-    .card-price {{ font-size: 16px; }}
-    .caption {{ font-size: 12.5px; }}
-  }}
-</style>
+<link rel="stylesheet" href="/static/catalog.css?v=2">
 </head>
 <body>
   <header>
