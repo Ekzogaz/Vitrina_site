@@ -309,17 +309,15 @@ def catalog_page(
         photo_url = f"/photo/{urllib.parse.quote(it['photo'], safe='')}"
         caption_escaped = html.escape(it["caption"] or "Опис відсутній").replace("\n", "<br>")
         cards_html_parts.append(
-            f"""
-            <article class="card">
-                <div class="photo-wrap" onclick="openLightbox('{photo_url}')">
-                    <img src="{photo_url}" alt="Виріб" loading="lazy" onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';">
-                    <div class="photo-fallback" style="display:none;">Фото тимчасово недоступне</div>
-                </div>
-                <div class="card-body">
-                    <div class="caption">{caption_escaped}</div>
-                </div>
-            </article>
-            """
+            '<article class="card">'
+            f'<div class="photo-wrap" onclick="openLightbox(\'{photo_url}\')">'
+            f'<img src="{photo_url}" alt="Виріб" loading="lazy" onerror="this.style.display=\'none\'; this.nextElementSibling.style.display=\'flex\';">'
+            '<div class="photo-fallback" style="display:none;">Фото тимчасово недоступне</div>'
+            '</div>'
+            '<div class="card-body">'
+            f'<div class="caption">{caption_escaped}</div>'
+            '</div>'
+            '</article>'
         )
 
     cards_html = "\n".join(cards_html_parts) if cards_html_parts else (
@@ -333,150 +331,77 @@ def catalog_page(
     sel_asc = "selected" if sort == "price_asc" else ""
     sel_desc = "selected" if sort == "price_desc" else ""
 
-    page_html = f"""<!DOCTYPE html>
-<html lang="uk">
-<head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Каталог виробів</title>
-<style>
-  :root {{
-    --bg: #f6f7f9;
-    --card: #ffffff;
-    --text: #18191c;
-    --muted: #666c78;
-    --border: #e5e8ee;
-    --accent: #1f6feb;
-  }}
-  * {{ box-sizing: border-box; }}
-  body {{
-    margin: 0;
-    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
-    background: var(--bg);
-    color: var(--text);
-  }}
-  header {{
-    background: var(--card);
-    border-bottom: 1px solid var(--border);
-    padding: 14px 20px;
-    position: sticky;
-    top: 0;
-    z-index: 10;
-  }}
-  .header-inner {{
-    max-width: 1200px;
-    margin: 0 auto;
-    display: flex;
-    flex-wrap: wrap;
-    gap: 12px;
-    align-items: center;
-    justify-content: space-between;
-  }}
-  h1 {{
-    margin: 0;
-    font-size: 20px;
-    font-weight: 700;
-  }}
-  .count-badge {{
-    font-size: 14px;
-    color: var(--muted);
-    background: var(--bg);
-    padding: 6px 12px;
-    border-radius: 999px;
-    border: 1px solid var(--border);
-  }}
-  .nav-section {{
-    max-width: 1200px;
-    margin: 14px auto 0;
-    padding: 0 20px;
-    display: flex;
-    flex-direction: column;
-    gap: 10px;
-  }}
-  .metal-tabs {{
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px;
-  }}
-  .tab-btn {{
-    text-decoration: none;
-    padding: 10px 18px;
-    border-radius: 12px;
-    font-size: 15px;
-    font-weight: 600;
-    background: var(--card);
-    color: var(--text);
-    border: 1px solid var(--border);
-    transition: 0.15s ease;
-  }}
-  .tab-btn.active {{
-    background: var(--text);
-    color: #ffffff;
-    border-color: var(--text);
-  }}
-  .subcat-chips {{
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px;
-  }}
-  .chip-btn {{
-    text-decoration: none;
-    padding: 7px 14px;
-    border-radius: 999px;
-    font-size: 13px;
-    font-weight: 500;
-    background: var(--card);
-    color: var(--muted);
-    border: 1px solid var(--border);
-    transition: 0.15s ease;
-  }}
-  .chip-btn:hover {{
-    color: var(--text);
-    border-color: #cfd5df;
-  }}
-  .chip-btn.active {{
-    background: var(--accent);
-    color: #ffffff;
-    border-color: var(--accent);
-  }}
-  .filters {{
-    max-width: 1200px;
-    margin: 14px auto 0;
-    padding: 0 20px;
-    display: flex;
-    flex-wrap: wrap;
-    gap: 10px;
-  }}
-  .filters input, .filters select, .filters button {{
-    height: 40px;
-    border-radius: 10px;
-    border: 1px solid var(--border);
-    background: var(--card);
-    color: var(--text);
-    font-size: 14px;
-    padding: 0 12px;
-  }}
-  .filters input {{
-    flex: 1 1 240px;
-    min-width: 180px;
-  }}
-  .filters button {{
-    background: var(--accent);
-    color: #fff;
-    border: none;
-    padding: 0 18px;
-    cursor: pointer;
-    font-weight: 600;
-  }}
-  .filters a.reset {{
-    display: inline-flex;
-    align-items: center;
-    height: 40px;
-    padding: 0 12px;
-    color: var(--muted);
-    text-decoration: none;
-    font-size: 14px;
-  }}
-  .grid {{
-    max-width: 1200px;
-    margin: 18px auto 40px;
+    page_html = (
+        "<!DOCTYPE html>\n"
+        "<html lang=\"uk\">\n"
+        "<head>\n"
+        "<meta charset=\"UTF-8\">\n"
+        "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0\">\n"
+        "<title>Каталог виробів</title>\n"
+        "<style>\n"
+        "  :root { --bg: #f6f7f9; --card: #ffffff; --text: #18191c; --muted: #666c78; --border: #e5e8ee; --accent: #1f6feb; }\n"
+        "  * { box-sizing: border-box; }\n"
+        "  body { margin: 0; font-family: -apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, Arial, sans-serif; background: var(--bg); color: var(--text); }\n"
+        "  header { background: var(--card); border-bottom: 1px solid var(--border); padding: 14px 20px; position: sticky; top: 0; z-index: 10; }\n"
+        "  .header-inner { max-width: 1200px; margin: 0 auto; display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; }\n"
+        "  h1 { margin: 0; font-size: 20px; font-weight: 700; }\n"
+        "  .count-badge { font-size: 14px; color: var(--muted); background: var(--bg); padding: 6px 12px; border-radius: 999px; border: 1px solid var(--border); }\n"
+        "  .nav-section { max-width: 1200px; margin: 14px auto 0; padding: 0 20px; display: flex; flex-direction: column; gap: 10px; }\n"
+        "  .metal-tabs { display: flex; flex-wrap: wrap; gap: 8px; }\n"
+        "  .tab-btn { text-decoration: none; padding: 10px 18px; border-radius: 12px; font-size: 15px; font-weight: 600; background: var(--card); color: var(--text); border: 1px solid var(--border); }\n"
+        "  .tab-btn.active { background: var(--text); color: #ffffff; border-color: var(--text); }\n"
+        "  .subcat-chips { display: flex; flex-wrap: wrap; gap: 8px; }\n"
+        "  .chip-btn { text-decoration: none; padding: 7px 14px; border-radius: 999px; font-size: 13px; font-weight: 500; background: var(--card); color: var(--muted); border: 1px solid var(--border); }\n"
+        "  .chip-btn.active { background: var(--accent); color: #ffffff; border-color: var(--accent); }\n"
+        "  .filters { max-width: 1200px; margin: 14px auto 0; padding: 0 20px; display: flex; flex-wrap: wrap; gap: 10px; }\n"
+        "  .filters input, .filters select, .filters button { height: 40px; border-radius: 10px; border: 1px solid var(--border); background: var(--card); color: var(--text); font-size: 14px; padding: 0 12px; }\n"
+        "  .filters input { flex: 1 1 240px; min-width: 180px; }\n"
+        "  .filters button { background: var(--accent); color: #fff; border: none; padding: 0 18px; cursor: pointer; font-weight: 600; }\n"
+        "  .filters a.reset { display: inline-flex; align-items: center; height: 40px; padding: 0 12px; color: var(--muted); text-decoration: none; font-size: 14px; }\n"
+        "  .grid { max-width: 1200px; margin: 18px auto 40px; padding: 0 20px; display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 16px; }\n"
+        "  .card { background: var(--card); border: 1px solid var(--border); border-radius: 14px; overflow: hidden; display: flex; flex-direction: column; }\n"
+        "  .photo-wrap { width: 100%; aspect-ratio: 1 / 1; background: #eef0f4; cursor: pointer; overflow: hidden; position: relative; }\n"
+        "  .photo-wrap img { width: 100%; height: 100%; object-fit: cover; display: block; }\n"
+        "  .photo-fallback { width: 100%; height: 100%; align-items: center; justify-content: center; color: var(--muted); font-size: 13px; padding: 12px; text-align: center; }\n"
+        "  .card-body { padding: 14px; font-size: 14px; line-height: 1.45; white-space: normal; word-break: break-word; }\n"
+        "  .empty { grid-column: 1 / -1; background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 36px; text-align: center; color: var(--muted); }\n"
+        "  .lightbox { display: none; position: fixed; inset: 0; background: rgba(0, 0, 0, 0.85); z-index: 100; align-items: center; justify-content: center; padding: 20px; }\n"
+        "  .lightbox.open { display: flex; }\n"
+        "  .lightbox img { max-width: 100%; max-height: 90vh; border-radius: 10px; }\n"
+        "</style>\n"
+        "</head>\n"
+        "<body>\n"
+        "  <header>\n"
+        "    <div class=\"header-inner\">\n"
+        "      <h1>Каталог виробів</h1>\n"
+        f"      <div class=\"count-badge\">Показано: <b>{total_count}</b></div>\n"
+        "    </div>\n"
+        "  </header>\n"
+        "  <nav class=\"nav-section\">\n"
+        f"    <div class=\"metal-tabs\">{metal_nav_html}</div>\n"
+        f"    <div class=\"subcat-chips\">{subcat_nav_html}</div>\n"
+        "  </nav>\n"
+        "  <form class=\"filters\" method=\"get\" action=\"/\">\n"
+        f"    <input type=\"hidden\" name=\"metal\" value=\"{metal_hidden}\">\n"
+        f"    <input type=\"hidden\" name=\"cat\" value=\"{cat_hidden}\">\n"
+        f"    <input type=\"text\" name=\"q\" value=\"{q_escaped}\" placeholder=\"Пошук за описом (проба, вага, розмір, ціна...)\">\n"
+        f"    <select name=\"sort\" onchange=\"this.form.submit()\">\n"
+        f"      <option value=\"new\" {sel_new}>Спочатку нові</option>\n"
+        f"      <option value=\"price_asc\" {sel_asc}>Ціна: від дешевших</option>\n"
+        f"      <option value=\"price_desc\" {sel_desc}>Ціна: від дорожчих</option>\n"
+        "    </select>\n"
+        "    <button type=\"submit\">Знайти</button>\n"
+        "    <a class=\"reset\" href=\"/\">Скинути</a>\n"
+        "  </form>\n"
+        f"  <main class=\"grid\">{cards_html}</main>\n"
+        "  <div id=\"lightbox\" class=\"lightbox\" onclick=\"closeLightbox()\">\n"
+        "    <img id=\"lightbox-img\" src=\"\" alt=\"Перегляд фото\">\n"
+        "  </div>\n"
+        "  <script>\n"
+        "    function openLightbox(src) { document.getElementById(\"lightbox-img\").src = src; document.getElementById(\"lightbox\").classList.add(\"open\"); }\n"
+        "    function closeLightbox() { document.getElementById(\"lightbox\").classList.remove(\"open\"); }\n"
+        "  </script>\n"
+        "</body>\n"
+        "</html>\n"
+    )
+    return HTMLResponse(content=page_html)
