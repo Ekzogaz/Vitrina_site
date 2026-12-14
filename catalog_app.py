@@ -524,7 +524,7 @@ def catalog_page(
         '</div>'
     )
 
-     q_escaped = html.escape(q or "")
+    q_escaped = html.escape(q or "")
     metal_hidden = html.escape(metal_clean)
     cat_hidden = html.escape(cat_clean)
     sel_new = "selected" if sort == "new" else ""
@@ -587,4 +587,4 @@ def catalog_page(
 </body>
 </html>
 """
-    return HTMLResponse(content=page_html
+    return HTMLResponse(content=page_html)
