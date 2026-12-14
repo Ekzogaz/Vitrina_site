@@ -29,11 +29,11 @@ body {
 
 /* Шапка */
 header {
-  background: rgba(255, 255, 255, 0.92);
+  background: rgba(255, 255, 255, 0.94);
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
   border-bottom: 1px solid var(--border);
-  padding: 14px 20px;
+  padding: 12px 20px;
   position: sticky;
   top: 0;
   z-index: 20;
@@ -52,26 +52,30 @@ header {
 .brand {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 12px;
 }
 
-.brand-mark {
-  width: 34px;
-  height: 34px;
-  border-radius: 10px;
-  background: linear-gradient(135deg, #cfa15a 0%, #9b6c29 100%);
-  color: #fff;
-  display: flex;
+.brand-logo {
+  display: inline-flex;
   align-items: center;
-  justify-content: center;
-  font-size: 16px;
-  box-shadow: 0 3px 10px rgba(180, 131, 62, 0.28);
+  background: #ffffff;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 5px 8px;
+  box-shadow: var(--shadow-sm);
+  flex-shrink: 0;
+}
+
+.brand-logo svg {
+  height: 28px;
+  width: auto;
+  display: block;
 }
 
 h1 {
   margin: 0;
   font-family: "Cormorant Garamond", Georgia, serif;
-  font-size: 26px;
+  font-size: 25px;
   font-weight: 700;
   letter-spacing: 0.2px;
   color: var(--text);
@@ -287,6 +291,7 @@ h1 {
   border-color: var(--gold-border);
 }
 
+/* Фото без перекрытия надписями */
 .photo-wrap {
   width: 100%;
   aspect-ratio: 1 / 1;
@@ -311,59 +316,22 @@ h1 {
   transform: scale(1.02);
 }
 
-.card-badges {
-  position: absolute;
-  top: 10px;
-  left: 10px;
-  z-index: 2;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 5px;
-  pointer-events: none;
-}
-
-.badge {
-  font-size: 11px;
-  font-weight: 600;
-  padding: 4px 9px;
-  border-radius: 999px;
-  letter-spacing: 0.2px;
-  backdrop-filter: blur(6px);
-}
-
-.badge-gold {
-  background: var(--gold-light);
-  color: #8a5d1f;
-  border: 1px solid var(--gold-border);
-}
-
-.badge-silver {
-  background: var(--silver-light);
-  color: #3f4d5e;
-  border: 1px solid var(--silver-border);
-}
-
-.badge-meta {
-  background: rgba(255, 255, 255, 0.92);
-  color: var(--text);
-  border: 1px solid var(--border);
-}
-
 .zoom-hint {
   position: absolute;
   right: 10px;
   bottom: 10px;
-  width: 30px;
-  height: 30px;
+  width: 28px;
+  height: 28px;
   border-radius: 50%;
-  background: rgba(255, 255, 255, 0.9);
+  background: rgba(255, 255, 255, 0.92);
   border: 1px solid var(--border);
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 13px;
-  opacity: 0.75;
+  font-size: 12px;
+  opacity: 0.82;
   pointer-events: none;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.08);
 }
 
 .photo-fallback {
@@ -380,18 +348,47 @@ h1 {
 }
 
 .card-body {
-  padding: 16px;
+  padding: 14px;
   display: flex;
   flex-direction: column;
   gap: 10px;
   flex: 1;
 }
 
+/* Плашки размера и веса под фото (не перекрывают снимок) */
+.card-specs {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px;
+}
+
+.spec-pill {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--text);
+  background: var(--surface-soft);
+  border: 1px solid var(--border);
+  padding: 3px 9px;
+  border-radius: 999px;
+  line-height: 1.25;
+}
+
+/* Цена по центру в декоративной рамке */
 .card-price {
-  font-size: 18px;
+  align-self: center;
+  text-align: center;
+  font-size: 17px;
   font-weight: 700;
-  color: var(--gold);
+  color: #8f601d;
+  background: linear-gradient(180deg, #fffdf9 0%, var(--gold-light) 100%);
+  border: 1.5px solid var(--gold-border);
+  border-radius: 12px;
+  padding: 6px 14px;
   letter-spacing: -0.2px;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.7), 0 2px 8px rgba(180, 131, 62, 0.12);
+  width: fit-content;
+  max-width: 100%;
 }
 
 .caption {
@@ -450,14 +447,31 @@ h1 {
   box-shadow: 0 20px 50px rgba(0, 0, 0, 0.45);
 }
 
-/* Мобильная адаптация (2-й вариант: металл в 1 ряд, категории сеткой 2 колонки) */
+/* Мобильная адаптация (металл в 1 ряд, категории сеткой 2 колонки) */
 @media (max-width: 640px) {
   header {
-    padding: 12px 14px;
+    padding: 10px 14px;
+  }
+
+  .brand {
+    gap: 8px;
+  }
+
+  .brand-logo {
+    padding: 4px 6px;
+  }
+
+  .brand-logo svg {
+    height: 22px;
   }
 
   h1 {
-    font-size: 21px;
+    font-size: 19px;
+  }
+
+  .count-badge {
+    padding: 5px 10px;
+    font-size: 12px;
   }
 
   .nav-section {
@@ -538,12 +552,19 @@ h1 {
   }
 
   .card-body {
-    padding: 12px;
+    padding: 11px;
     gap: 8px;
   }
 
+  .spec-pill {
+    font-size: 10.5px;
+    padding: 2px 7px;
+  }
+
   .card-price {
-    font-size: 16px;
+    font-size: 15px;
+    padding: 5px 10px;
+    border-radius: 10px;
   }
 
   .caption {
