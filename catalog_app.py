@@ -487,3 +487,84 @@ def catalog_page(
             f'<div class="photo-wrap" onclick="openLightbox(\'{photo_url}\')">'
             f'<img src="{photo_url}" alt="Виріб" loading="lazy" onerror="this.style.display=\'none\'; this.nextElementSibling.style.display=\'flex\';">'
             '<div class="photo-fallback" style="display:none;">Фото тимчасово недоступне</div>'
+            '<div class="zoom-hint" title="Збільшити фото">&#128269;</div>'
+            '</div>'
+            '<div class="card-body">'
+            f'{specs_html}'
+            f'{price_html}'
+            f'<div class="caption">{caption_escaped}</div>'
+            '</div>'
+            '</article>'
+        )
+
+    cards_html = "\n".join(cards_html_parts) if cards_html_parts else (
+        '<div class="empty">'
+        '<div class="empty-title">Нічого не знайдено</div>'
+        '<div class="empty-sub">Спробуйте змінити фільтр або скинути пошуковий запит.</div>'
+        '</div>'
+    )
+
+    q_escaped = html.escape(q or "")
+    metal_hidden = html.escape(metal_clean)
+    cat_hidden = html.escape(cat_clean)
+    sel_new = "selected" if sort == "new" else ""
+    sel_asc = "selected" if sort == "price_asc" else ""
+    sel_desc = "selected" if sort == "price_desc" else ""
+
+    page_html = f"""<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Ювелірна вітрина — Перший Ломбард</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/static/catalog.css?v=4">
+</head>
+<body>
+  <header>
+    <div class="header-inner">
+      <div class="brand">
+        <div class="brand-logo">{FIRST_PAWNSHOP_LOGO_SVG}</div>
+        <h1>Ювелірна вітрина</h1>
+      </div>
+      <div class="count-badge">Показано: <b>{total_count}</b></div>
+    </div>
+  </header>
+  <nav class="nav-section">
+    <div class="metal-tabs">{metal_nav_html}</div>
+    <div class="subcat-chips">{subcat_nav_html}</div>
+  </nav>
+  <form class="filters" method="get" action="/">
+    <input type="hidden" name="metal" value="{metal_hidden}">
+    <input type="hidden" name="cat" value="{cat_hidden}">
+    <input type="text" name="q" value="{q_escaped}" placeholder="Пошук за описом (проба, вага, розмір, ціна...)">
+    <select name="sort" onchange="this.form.submit()">
+      <option value="new" {sel_new}>Спочатку нові</option>
+      <option value="price_asc" {sel_asc}>Ціна: від дешевших</option>
+      <option value="price_desc" {sel_desc}>Ціна: від дорожчих</option>
+    </select>
+    <button type="submit">Знайти</button>
+    <a class="reset" href="/">Скинути</a>
+  </form>
+  <main class="grid">{cards_html}</main>
+  <div id="lightbox" class="lightbox" onclick="closeLightbox()">
+    <img id="lightbox-img" src="" alt="Перегляд фото">
+  </div>
+  <script>
+    function openLightbox(src) {{
+      document.getElementById("lightbox-img").src = src;
+      document.getElementById("lightbox").classList.add("open");
+    }}
+    function closeLightbox() {{
+      document.getElementById("lightbox").classList.remove("open");
+    }}
+    document.addEventListener("keydown", function(e) {{
+      if (e.key === "Escape") closeLightbox();
+    }});
+  </script>
+</body>
+</html>
+"""
+    return HTMLResponse(content=page_html)
