@@ -251,24 +251,20 @@ def catalog_page(
     cat_clean = cat if cat in valid_cats else ""
     query_clean = (q or "").strip().lower()
 
-    # Счётчики для основных категорий
     total_all = len(all_items)
     total_gold = sum(1 for it in all_items if it["metal"] == "gold")
     total_silver = sum(1 for it in all_items if it["metal"] == "silver")
 
-    # Фильтрация по металлу
     by_metal = [
         it for it in all_items
         if not metal_clean or it["metal"] == metal_clean
     ]
 
-    # Счётчики подкатегорий внутри выбранного металла
     subcat_counts = {slug: 0 for slug, _ in SUBCATEGORIES}
     for it in by_metal:
         if it["subcat"] in subcat_counts:
             subcat_counts[it["subcat"]] += 1
 
-    # Фильтрация по подкатегории и поисковому запросу
     items = [
         it for it in by_metal
         if (not cat_clean or it["subcat"] == cat_clean)
@@ -284,7 +280,6 @@ def catalog_page(
 
     total_count = len(items)
 
-    # Основные кнопки: Всі / Золото / Срібло
     metal_tabs = [
         ("", f"Всі вироби ({total_all})"),
         ("gold", f"Золото ({total_gold})"),
@@ -295,10 +290,8 @@ def catalog_page(
         active_cls = "active" if metal_clean == m_slug else ""
         href = html.escape(build_url(metal=m_slug, cat=cat_clean, q=q, sort=sort))
         metal_html_parts.append(f'<a class="tab-btn {active_cls}" href="{href}">{html.escape(m_label)}</a>')
-    metal_nav_html = "
-".join(metal_html_parts)
+    metal_nav_html = "\n".join(metal_html_parts)
 
-    # Кнопки подкатегорий
     subcat_html_parts = []
     all_sub_active = "active" if not cat_clean else ""
     all_sub_href = html.escape(build_url(metal=metal_clean, cat="", q=q, sort=sort))
@@ -309,8 +302,7 @@ def catalog_page(
         href = html.escape(build_url(metal=metal_clean, cat=slug, q=q, sort=sort))
         cnt = subcat_counts.get(slug, 0)
         subcat_html_parts.append(f'<a class="chip-btn {active_cls}" href="{href}">{html.escape(title)} ({cnt})</a>')
-    subcat_nav_html = "
-".join(subcat_html_parts)
+    subcat_nav_html = "\n".join(subcat_html_parts)
 
     cards_html_parts = []
     for it in items:
@@ -330,8 +322,7 @@ def catalog_page(
             """
         )
 
-    cards_html = "
-".join(cards_html_parts) if cards_html_parts else (
+    cards_html = "\n".join(cards_html_parts) if cards_html_parts else (
         '<div class="empty">У цій категорії за вашим запитом виробів не знайдено.</div>'
     )
 
@@ -356,7 +347,6 @@ def catalog_page(
     --muted: #666c78;
     --border: #e5e8ee;
     --accent: #1f6feb;
-    --gold: #b58319;
   }}
   * {{ box-sizing: border-box; }}
   body {{
@@ -490,125 +480,3 @@ def catalog_page(
   .grid {{
     max-width: 1200px;
     margin: 18px auto 40px;
-    padding: 0 20px;
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
-    gap: 16px;
-  }}
-  .card {{
-    background: var(--card);
-    border: 1px solid var(--border);
-    border-radius: 14px;
-    overflow: hidden;
-    display: flex;
-    flex-direction: column;
-  }}
-  .photo-wrap {{
-    width: 100%;
-    aspect-ratio: 1 / 1;
-    background: #eef0f4;
-    cursor: pointer;
-    overflow: hidden;
-    position: relative;
-  }}
-  .photo-wrap img {{
-    width: 100%;
-    height: 100%;
-    object-fit: cover;
-    display: block;
-  }}
-  .photo-fallback {{
-    width: 100%;
-    height: 100%;
-    align-items: center;
-    justify-content: center;
-    color: var(--muted);
-    font-size: 13px;
-    padding: 12px;
-    text-align: center;
-  }}
-  .card-body {{
-    padding: 14px;
-    font-size: 14px;
-    line-height: 1.45;
-    white-space: normal;
-    word-break: break-word;
-  }}
-  .empty {{
-    grid-column: 1 / -1;
-    background: var(--card);
-    border: 1px solid var(--border);
-    border-radius: 14px;
-    padding: 36px;
-    text-align: center;
-    color: var(--muted);
-  }}
-  .lightbox {{
-    display: none;
-    position: fixed;
-    inset: 0;
-    background: rgba(0, 0, 0, 0.85);
-    z-index: 100;
-    align-items: center;
-    justify-content: center;
-    padding: 20px;
-  }}
-  .lightbox.open {{ display: flex; }}
-  .lightbox img {{
-    max-width: 100%;
-    max-height: 90vh;
-    border-radius: 10px;
-  }}
-</style>
-</head>
-<body>
-  <header>
-    <div class="header-inner">
-      <h1>Каталог виробів</h1>
-      <div class="count-badge">Показано: <b>{total_count}</b></div>
-    </div>
-  </header>
-
-  <nav class="nav-section">
-    <div class="metal-tabs">
-      {metal_nav_html}
-    </div>
-    <div class="subcat-chips">
-      {subcat_nav_html}
-    </div>
-  </nav>
-
-  <form class="filters" method="get" action="/">
-    <input type="hidden" name="metal" value="{metal_hidden}">
-    <input type="hidden" name="cat" value="{cat_hidden}">
-    <input type="text" name="q" value="{q_escaped}" placeholder="Пошук за описом (проба, вага, розмір, ціна...)">
-    <select name="sort" onchange="this.form.submit()">
-      <option value="new" {sel_new}>Спочатку нові</option>
-      <option value="price_asc" {sel_asc}>Ціна: від дешевших</option>
-      <option value="price_desc" {sel_desc}>Ціна: від дорожчих</option>
-    </select>
-    <button type="submit">Знайти</button>
-    <a class="reset" href="/">Скинути</a>
-  </form>
-
-  <main class="grid">
-    {cards_html}
-  </main>
-
-  <div id="lightbox" class="lightbox" onclick="closeLightbox()">
-    <img id="lightbox-img" src="" alt="Перегляд фото">
-  </div>
-
-  <script>
-    function openLightbox(src) {{
-      document.getElementById("lightbox-img").src = src;
-      document.getElementById("lightbox").classList.add("open");
-    }}
-    function closeLightbox() {{
-      document.getElementById("lightbox").classList.remove("open");
-    }}
-  </script>
-</body>
-</html>
-"""
-    return HTMLResponse(content=page_html)
