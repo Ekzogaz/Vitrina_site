@@ -104,6 +104,17 @@ SUBCAT_PATTERNS = [
     ("pidvisky", re.compile(r"\b(?:підвіс[а-яіїєґ]*|подвес[а-яіїєґ]*|кулон[а-яіїєґ]*|хрест[а-яіїєґ]*|крест[а-яіїєґ]*|ладанк[а-яіїєґ]*)\b", re.IGNORECASE)),
 ]
 
+# Маленькие SVG-иконки для категорий
+SUBCAT_ICONS = {
+    "all": '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="2" y="2" width="5" height="5" rx="1.2"/><rect x="9" y="2" width="5" height="5" rx="1.2"/><rect x="2" y="9" width="5" height="5" rx="1.2"/><rect x="9" y="9" width="5" height="5" rx="1.2"/></svg>',
+    "obruchky": '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="6.2" cy="9.2" r="4.2"/><circle cx="9.8" cy="9.2" r="4.2"/></svg>',
+    "kabluchky": '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="8" cy="9.5" r="4.5"/><path d="M6 3.5L8 2l2 1.5-2 1.5-2-1.5Z"/></svg>',
+    "lantsyuhy": '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M5.5 10.5L10.5 5.5"/><rect x="2.5" y="7.5" width="5" height="6" rx="2.5" transform="rotate(-45 5 10.5)"/><rect x="8.5" y="2.5" width="5" height="6" rx="2.5" transform="rotate(-45 11 5.5)"/></svg>',
+    "braslety": '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><ellipse cx="8" cy="8.5" rx="5.8" ry="4.2"/><path d="M6.5 4.5h3"/></svg>',
+    "serezhky": '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="8" cy="3.8" r="1.6"/><path d="M8 5.4v2.2"/><path d="M8 7.6l2.6 3.2L8 14l-2.6-3.2L8 7.6Z"/></svg>',
+    "pidvisky": '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="8" cy="3.5" r="1.5"/><path d="M8 5.2L4.5 9.8 8 14l3.5-4.2L8 5.2Z"/></svg>',
+}
+
 # Логотип «ПЕРШИЙ ЛОМБАРД» в шапке
 FIRST_PAWNSHOP_LOGO_SVG = """<svg viewBox="0 0 180 56" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Перший Ломбард">
   <text x="2" y="21" fill="#4b5257" font-family="Arial Black, Impact, Inter, sans-serif" font-size="20" font-weight="900" letter-spacing="-0.4">ПЕРШИЙ</text>
@@ -434,16 +445,17 @@ def catalog_page(
     total_count = len(items)
 
     metal_tabs = [
-        ("", "Всі вироби", total_all),
-        ("gold", "Золото", total_gold),
-        ("silver", "Срібло", total_silver),
+        ("", "Всі вироби", total_all, ""),
+        ("gold", "Золото", total_gold, "tab-gold"),
+        ("silver", "Срібло", total_silver, "tab-silver"),
     ]
     metal_html_parts = []
-    for m_slug, m_label, m_cnt in metal_tabs:
+    for m_slug, m_label, m_cnt, extra_cls in metal_tabs:
         active_cls = "active" if metal_clean == m_slug else ""
+        cls_attr = f"tab-btn {extra_cls} {active_cls}".strip()
         href = html.escape(build_url(metal=m_slug, cat=cat_clean, q=q, sort=sort))
         metal_html_parts.append(
-            f'<a class="tab-btn {active_cls}" href="{href}">'
+            f'<a class="{cls_attr}" href="{href}">'
             f'<span>{html.escape(m_label)}</span>'
             f'<span class="pill-count">{m_cnt}</span>'
             f'</a>'
@@ -453,16 +465,24 @@ def catalog_page(
     subcat_html_parts = []
     all_sub_active = "active" if not cat_clean else ""
     all_sub_href = html.escape(build_url(metal=metal_clean, cat="", q=q, sort=sort))
+    all_icon = SUBCAT_ICONS["all"]
     subcat_html_parts.append(
-        f'<a class="chip-btn {all_sub_active}" href="{all_sub_href}">Усі категорії <span>({len(by_metal)})</span></a>'
+        f'<a class="chip-btn {all_sub_active}" href="{all_sub_href}">'
+        f'<span class="cat-icon">{all_icon}</span>'
+        f'<span>Усі категорії <span>({len(by_metal)})</span></span>'
+        f'</a>'
     )
 
     for slug, title in SUBCATEGORIES:
         active_cls = "active" if cat_clean == slug else ""
         href = html.escape(build_url(metal=metal_clean, cat=slug, q=q, sort=sort))
         cnt = subcat_counts.get(slug, 0)
+        icon_svg = SUBCAT_ICONS.get(slug, "")
         subcat_html_parts.append(
-            f'<a class="chip-btn {active_cls}" href="{href}">{html.escape(title)} <span>({cnt})</span></a>'
+            f'<a class="chip-btn {active_cls}" href="{href}">'
+            f'<span class="cat-icon">{icon_svg}</span>'
+            f'<span>{html.escape(title)} <span>({cnt})</span></span>'
+            f'</a>'
         )
     subcat_nav_html = "\n".join(subcat_html_parts)
 
@@ -504,7 +524,7 @@ def catalog_page(
         '</div>'
     )
 
-    q_escaped = html.escape(q or "")
+     q_escaped = html.escape(q or "")
     metal_hidden = html.escape(metal_clean)
     cat_hidden = html.escape(cat_clean)
     sel_new = "selected" if sort == "new" else ""
@@ -520,7 +540,7 @@ def catalog_page(
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/static/catalog.css?v=4">
+<link rel="stylesheet" href="/static/catalog.css?v=5">
 </head>
 <body>
   <header>
@@ -567,4 +587,4 @@ def catalog_page(
 </body>
 </html>
 """
-    return HTMLResponse(content=page_html)
+    return HTMLResponse(content=page_html
