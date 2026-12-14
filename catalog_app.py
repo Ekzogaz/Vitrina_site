@@ -29,9 +29,9 @@ CODE_LINE_RE = re.compile(
     re.IGNORECASE | re.MULTILINE,
 )
 
-# Строка с ценой (для удаления дублей после адреса/телефона)
+# Строка с ценой (убираем из текста описания, так как цена выводится в шапке карточки)
 PRICE_LINE_RE = re.compile(
-    r"^[ \t]*(?:[‼❗!]*[ \t]*)?цін[аиу]\b.*$",
+    r".*\bц[іi]н[аиу]\b.*",
     re.IGNORECASE,
 )
 
@@ -61,6 +61,7 @@ GOLD_HALLMARK_RE = re.compile(
     r"(?:\bпроб[аиу]?[ \t]*[:\-]?[ \t]*)?\b(?:375|500|583|585|750|900|958)(?![\d])",
     re.IGNORECASE,
 )
+# Для 925 требуем либо явное указание пробы / контекста серебра, либо отсутствие ценового префикса
 SILVER_HALLMARK_RE = re.compile(
     r"(?:\bпроб[аиу]?[ \t]*[:\-]?[ \t]*)?\b(?:800|830|875)(?![\d])|\bпроб[аиу]?[ \t]*[:\-]?[ \t]*925(?![\d])",
     re.IGNORECASE,
@@ -113,24 +114,22 @@ def _normalize_barcode(raw_code: object) -> str:
     return s.lower()
 
 
-def _dedupe_price_lines(text: str) -> str:
-    has_price_line = False
+def _remove_price_lines(text: str) -> str:
     out_lines: list[str] = []
     for line in text.split("\n"):
-        if PRICE_LINE_RE.match(line.strip()):
-            if has_price_line:
-                continue
-            has_price_line = True
+        if PRICE_LINE_RE.search(line):
+            continue
         out_lines.append(line)
     return "\n".join(out_lines)
 
 
-def clean_caption_for_catalog(raw_caption: str) -> str:
+def clean_caption_for_catalog(raw_caption: str, strip_prices: bool = True) -> str:
     if not raw_caption:
         return ""
     text = raw_caption.replace("\r\n", "\n").replace("\r", "\n")
     text = CODE_LINE_RE.sub("", text)
-    text = _dedupe_price_lines(text)
+    if strip_prices:
+        text = _remove_price_lines(text)
     text = re.sub(r"\n\s*\n\s*\n+", "\n\n", text).strip()
     return text
 
@@ -170,6 +169,7 @@ def parse_weight_value(caption: str) -> float | None:
 
 
 def _strip_price_mentions(text: str) -> str:
+    # Убираем строки/фрагменты с ценой, чтобы числа вроде "7 925 грн" не принимались за пробу серебра
     cleaned = PRICE_LABELED_RE.sub(" ", text)
     cleaned = PRICE_CURRENCY_RE.sub(" ", cleaned)
     return cleaned
@@ -256,17 +256,25 @@ def fetch_all_items() -> list[dict]:
             seen_codes.add(norm_code)
 
         raw_cap = r["caption"] or ""
-        clean_cap = clean_caption_for_catalog(raw_cap)
-        price_num = parse_price_value(clean_cap)
+        # Сначала берём цену и металл из исходного текста (до удаления строк Ціна)
+        base_cap = clean_caption_for_catalog(raw_cap, strip_prices=False)
+        price_num = parse_price_value(base_cap)
+        metal = detect_metal(base_cap, price_num)
+        subcat = detect_subcategory(base_cap)
+        weight_num = parse_weight_value(base_cap)
+
+        # Затем убираем все строки с "Ціна ..." из текста карточки
+        display_cap = clean_caption_for_catalog(raw_cap, strip_prices=True)
+
         items.append(
             {
                 "code": r["code"],
                 "photo": r["photo"],
-                "caption": clean_cap,
-                "metal": detect_metal(clean_cap, price_num),
-                "subcat": detect_subcategory(clean_cap),
+                "caption": display_cap,
+                "metal": metal,
+                "subcat": subcat,
                 "price_num": price_num,
-                "weight_num": parse_weight_value(clean_cap),
+                "weight_num": weight_num,
                 "updated_at": float(r["updated_at"] or 0.0),
             }
         )
@@ -588,7 +596,7 @@ def catalog_page(
     flex-wrap: wrap;
     gap: 8px;
   }}
-  .tab-btn {{
+   .tab-btn {{
     text-decoration: none;
     padding: 10px 18px;
     border-radius: 12px;
