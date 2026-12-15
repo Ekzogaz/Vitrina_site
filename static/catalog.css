@@ -626,10 +626,13 @@ h1 {
   justify-content: center;
   align-content: flex-start;
   gap: 6px;
-  min-height: 51px;
+  min-height: 54px;
 }
 
 .spec-pill {
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
   font-size: 11.5px;
   font-weight: 600;
   color: var(--text);
@@ -638,28 +641,39 @@ h1 {
   padding: 3px 9px;
   border-radius: 999px;
   line-height: 1.25;
+  white-space: nowrap;
 }
 
-/* Цена по центру в декоративной рамке */
+.card-bottom {
+  margin-top: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+
+/* Цена по центру: широкая золотая плашка-овал */
 .card-price {
-  align-self: center;
-  text-align: center;
-  font-size: 17px;
-  font-weight: 700;
-  color: #8f601d;
-  background: linear-gradient(180deg, #fffdf9 0%, var(--gold-light) 100%);
-  border: 1.5px solid var(--gold-border);
-  border-radius: 12px;
-  padding: 6px 14px;
-  letter-spacing: -0.2px;
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.7), 0 2px 8px rgba(180, 131, 62, 0.12);
-  width: fit-content;
+  align-self: stretch;
+  width: 100%;
   max-width: 100%;
+  text-align: center;
+  font-size: 18px;
+  font-weight: 800;
+  color: #7a4f12;
+  background: linear-gradient(180deg, #fffdf7 0%, #f8e9cd 55%, #efd9b0 100%);
+  border: 1.5px solid var(--gold-border);
+  border-radius: 999px;
+  padding: 8px 16px;
+  letter-spacing: 0.1px;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.8), 0 3px 10px rgba(180, 131, 62, 0.2);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .card-contacts {
-  margin-top: auto;
-  padding-top: 10px;
+  padding-top: 0;
   border-top: 1px solid var(--border);
   display: flex;
   flex-direction: column;
@@ -968,8 +982,12 @@ h1 {
     font-size: 16px;
   }
 
+  .card-bottom {
+    gap: 8px;
+  }
+
   .card-contacts {
-    padding-top: 8px;
+    padding-top: 0;
     gap: 5px;
   }
 
@@ -982,7 +1000,12 @@ h1 {
   }
 
   .card-specs {
-    min-height: 44px;
+    min-height: 46px;
+    gap: 6px;
+  }
+
+  .spec-pill {
+    min-height: 20px;
   }
 
   .contact-phone-row .card-phone {
@@ -1007,9 +1030,9 @@ h1 {
   }
 
   .card-price {
-    font-size: 15px;
-    padding: 5px 10px;
-    border-radius: 10px;
+    font-size: 16px;
+    padding: 6px 10px;
+    border-radius: 999px;
   }
 
   .caption {
