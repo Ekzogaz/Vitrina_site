@@ -35,9 +35,15 @@ CODE_LINE_RE = re.compile(
     re.IGNORECASE | re.MULTILINE,
 )
 
-# Строка с ценой (убираем из текста описания, так как цена выводится по центру в рамке)
+# Строка с ценой: с ключевым словом "Ціна" или с суммой и валютой ("9644 грн", "5 743 ₴" и т.п.)
 PRICE_LINE_RE = re.compile(
     r".*\bц[іi]н[аиу]\b.*",
+    re.IGNORECASE,
+)
+PRICE_ONLY_LINE_RE = re.compile(
+    r"^\s*[^\w\dа-яіїєґ]*"
+    r"(?:\d{1,3}(?:[ \u00a0]\d{3})+|\d+)(?:[.,]\d+)?"
+    r"\s*(?:грнн|грн\.?|uah|₴)\b[^\w\dа-яіїєґ]*$",
     re.IGNORECASE,
 )
 
@@ -84,6 +90,9 @@ SILVER_925_STANDALONE_RE = re.compile(
 
 # Порог цены за грамм для запасного определения металла: < 1000 грн/г -> срібло, >= 1000 грн/г -> золото
 PRICE_PER_GRAM_THRESHOLD = 1000.0
+
+# Допустимые режимы сортировки
+VALID_SORTS = {"new", "price_asc", "price_desc"}
 
 # Подкатегории (обручки проверяем раньше каблучок)
 SUBCATEGORIES = [
@@ -133,9 +142,23 @@ PHOTO_CACHE_TTL = 86400.0
 _photo_cache: "OrderedDict[str, tuple[float, bytes, str]]" = OrderedDict()
 _photo_lock = threading.Lock()
 
+# Кэш товаров из БД в памяти (TTL 45 секунд)
+ITEMS_CACHE_TTL = 45.0
+_items_cache: list[dict] = []
+_items_cache_ts: float = 0.0
+_items_lock = threading.Lock()
+
+
+class CatalogDatabaseError(Exception):
+    """Ошибка при обращении к базе данных каталога."""
+
 
 def get_db_connection():
-    conn = psycopg2.connect(DATABASE_URL, cursor_factory=psycopg2.extras.DictCursor)
+    conn = psycopg2.connect(
+        DATABASE_URL,
+        cursor_factory=psycopg2.extras.DictCursor,
+        connect_timeout=8,
+    )
     conn.autocommit = True
     return conn
 
@@ -152,6 +175,8 @@ def _remove_price_lines(text: str) -> str:
     out_lines: list[str] = []
     for line in text.split("\n"):
         if PRICE_LINE_RE.search(line):
+            continue
+        if PRICE_ONLY_LINE_RE.match(line):
             continue
         out_lines.append(line)
     return "\n".join(out_lines)
@@ -269,9 +294,31 @@ def format_price_badge(price_num: float | None) -> str:
     return f"{formatted} грн"
 
 
-def fetch_all_items() -> list[dict]:
-    conn = get_db_connection()
+def _build_search_blob(
+    display_cap: str,
+    base_cap: str,
+    price_num: float | None,
+    weight_num: float | None,
+    size_label: str,
+) -> str:
+    parts = [display_cap, base_cap]
+    if price_num is not None:
+        badge = format_price_badge(price_num)
+        raw_int = str(int(price_num)) if price_num.is_integer() else f"{price_num:g}"
+        parts.extend([badge, raw_int, raw_int.replace(".", ",")])
+    if weight_num is not None:
+        w_dot = f"{weight_num:g}"
+        w_comma = w_dot.replace(".", ",")
+        parts.extend([f"вага {w_comma} г", f"{w_comma} г", w_dot, w_comma])
+    if size_label:
+        parts.extend([size_label, size_label.replace(",", ".")])
+    return " ".join(p for p in parts if p).lower()
+
+
+def _query_all_items_from_db() -> list[dict]:
+    conn = None
     try:
+        conn = get_db_connection()
         with conn.cursor() as cur:
             cur.execute(
                 """
@@ -281,8 +328,14 @@ def fetch_all_items() -> list[dict]:
                 """
             )
             rows = cur.fetchall()
+    except Exception as exc:
+        raise CatalogDatabaseError("Не вдалося завантажити товари з бази даних") from exc
     finally:
-        conn.close()
+        if conn is not None:
+            try:
+                conn.close()
+            except Exception:
+                pass
 
     items = []
     seen_codes: set[str] = set()
@@ -302,12 +355,14 @@ def fetch_all_items() -> list[dict]:
         weight_num = parse_weight_value(base_cap)
         size_label = parse_size_value(base_cap)
         display_cap = clean_caption_for_catalog(raw_cap, strip_prices=True)
+        search_blob = _build_search_blob(display_cap, base_cap, price_num, weight_num, size_label)
 
         items.append(
             {
                 "code": r["code"],
                 "photo": r["photo"],
                 "caption": display_cap,
+                "search_blob": search_blob,
                 "metal": metal,
                 "subcat": subcat,
                 "price_num": price_num,
@@ -319,8 +374,44 @@ def fetch_all_items() -> list[dict]:
     return items
 
 
+def fetch_all_items() -> list[dict]:
+    global _items_cache, _items_cache_ts
+    now = time.time()
+
+    with _items_lock:
+        if _items_cache and (now - _items_cache_ts) < ITEMS_CACHE_TTL:
+            return _items_cache
+
+    try:
+        fresh_items = _query_all_items_from_db()
+    except CatalogDatabaseError:
+        with _items_lock:
+            if _items_cache:
+                return _items_cache
+        raise
+
+    with _items_lock:
+        _items_cache = fresh_items
+        _items_cache_ts = time.time()
+    return fresh_items
+
+
 def json_loads_bytes(raw: bytes) -> dict:
     return json.loads(raw.decode("utf-8", errors="replace"))
+
+
+def _detect_image_mime(content: bytes, header_ctype: str | None) -> str:
+    if content.startswith(b"\xff\xd8\xff"):
+        return "image/jpeg"
+    if content.startswith(b"\x89PNG\r\n\x1a\n"):
+        return "image/png"
+    if len(content) >= 12 and content[:4] == b"RIFF" and content[8:12] == b"WEBP":
+        return "image/webp"
+    if content.startswith((b"GIF87a", b"GIF89a")):
+        return "image/gif"
+    if header_ctype and header_ctype.lower().startswith("image/"):
+        return header_ctype.split(";")[0].strip()
+    return "image/jpeg"
 
 
 def _download_telegram_photo(file_id: str) -> tuple[bytes, str]:
@@ -339,8 +430,9 @@ def _download_telegram_photo(file_id: str) -> tuple[bytes, str]:
     file_req = urllib.request.Request(file_url, headers={"User-Agent": "Mozilla/5.0"})
     with urllib.request.urlopen(file_req, timeout=20) as file_resp:
         content = file_resp.read()
-        content_type = file_resp.headers.get("Content-Type") or "image/jpeg"
+        header_ctype = file_resp.headers.get("Content-Type")
 
+    content_type = _detect_image_mime(content, header_ctype)
     return content, content_type
 
 
@@ -390,11 +482,42 @@ def build_url(metal: str = "", cat: str = "", q: str = "", sort: str = "new") ->
         params["cat"] = cat
     if q:
         params["q"] = q
-    if sort and sort != "new":
+    if sort in VALID_SORTS and sort != "new":
         params["sort"] = sort
     if not params:
         return "/"
     return "/?" + urllib.parse.urlencode(params)
+
+
+def _render_db_error_page() -> HTMLResponse:
+    error_html = f"""<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Ювелірна вітрина — Перший Ломбард</title>
+<link rel="stylesheet" href="/static/catalog.css?v=5">
+</head>
+<body>
+  <header>
+    <div class="header-inner">
+      <div class="brand">
+        <div class="brand-logo">{FIRST_PAWNSHOP_LOGO_SVG}</div>
+        <h1>Ювелірна вітрина</h1>
+      </div>
+    </div>
+  </header>
+  <main class="grid">
+    <div class="empty">
+      <div class="empty-title">Вітрина тимчасово оновлюється</div>
+      <div class="empty-sub" style="margin-bottom: 16px;">Не вдалося отримати дані з бази. Спробуйте оновити сторінку через кілька секунд.</div>
+      <a class="tab-btn active" href="/">Оновити сторінку</a>
+    </div>
+  </main>
+</body>
+</html>
+"""
+    return HTMLResponse(content=error_html, status_code=503)
 
 
 @app.get("/health")
@@ -412,13 +535,19 @@ def catalog_page(
     metal: str = Query(default="", max_length=20),
     cat: str = Query(default="", max_length=30),
     q: str = Query(default="", max_length=120),
-    sort: str = Query(default="new"),
+    sort: str = Query(default="new", max_length=20),
 ):
-    all_items = fetch_all_items()
+    try:
+        all_items = fetch_all_items()
+    except CatalogDatabaseError:
+        return _render_db_error_page()
+
     metal_clean = metal if metal in ("gold", "silver") else ""
     valid_cats = {slug for slug, _ in SUBCATEGORIES}
     cat_clean = cat if cat in valid_cats else ""
+    sort_clean = sort if sort in VALID_SORTS else "new"
     query_clean = (q or "").strip().lower()
+    query_tokens = [tok for tok in query_clean.split() if tok]
 
     total_all = len(all_items)
     total_gold = sum(1 for it in all_items if it["metal"] == "gold")
@@ -437,12 +566,15 @@ def catalog_page(
     items = [
         it for it in by_metal
         if (not cat_clean or it["subcat"] == cat_clean)
-        and (not query_clean or query_clean in (it["caption"] or "").lower())
+        and (
+            not query_tokens
+            or all(tok in it["search_blob"] for tok in query_tokens)
+        )
     ]
 
-    if sort == "price_asc":
+    if sort_clean == "price_asc":
         items.sort(key=lambda x: (x["price_num"] is None, x["price_num"] or 0.0, -x["updated_at"]))
-    elif sort == "price_desc":
+    elif sort_clean == "price_desc":
         items.sort(key=lambda x: (x["price_num"] is None, -(x["price_num"] or 0.0), -x["updated_at"]))
     else:
         items.sort(key=lambda x: -x["updated_at"])
@@ -458,7 +590,7 @@ def catalog_page(
     for m_slug, m_label, m_cnt, extra_cls in metal_tabs:
         active_cls = "active" if metal_clean == m_slug else ""
         cls_attr = f"tab-btn {extra_cls} {active_cls}".strip()
-        href = html.escape(build_url(metal=m_slug, cat=cat_clean, q=q, sort=sort))
+        href = html.escape(build_url(metal=m_slug, cat=cat_clean, q=q, sort=sort_clean))
         metal_html_parts.append(
             f'<a class="{cls_attr}" href="{href}">'
             f'<span>{html.escape(m_label)}</span>'
@@ -469,7 +601,7 @@ def catalog_page(
 
     subcat_html_parts = []
     all_sub_active = "active" if not cat_clean else ""
-    all_sub_href = html.escape(build_url(metal=metal_clean, cat="", q=q, sort=sort))
+    all_sub_href = html.escape(build_url(metal=metal_clean, cat="", q=q, sort=sort_clean))
     all_icon = SUBCAT_ICONS["all"]
     subcat_html_parts.append(
         f'<a class="chip-btn {all_sub_active}" href="{all_sub_href}">'
@@ -480,7 +612,7 @@ def catalog_page(
 
     for slug, title in SUBCATEGORIES:
         active_cls = "active" if cat_clean == slug else ""
-        href = html.escape(build_url(metal=metal_clean, cat=slug, q=q, sort=sort))
+        href = html.escape(build_url(metal=metal_clean, cat=slug, q=q, sort=sort_clean))
         cnt = subcat_counts.get(slug, 0)
         icon_svg = SUBCAT_ICONS.get(slug, "")
         subcat_html_parts.append(
@@ -532,9 +664,9 @@ def catalog_page(
     q_escaped = html.escape(q or "")
     metal_hidden = html.escape(metal_clean)
     cat_hidden = html.escape(cat_clean)
-    sel_new = "selected" if sort == "new" else ""
-    sel_asc = "selected" if sort == "price_asc" else ""
-    sel_desc = "selected" if sort == "price_desc" else ""
+    sel_new = "selected" if sort_clean == "new" else ""
+    sel_asc = "selected" if sort_clean == "price_asc" else ""
+    sel_desc = "selected" if sort_clean == "price_desc" else ""
 
     page_html = f"""<!DOCTYPE html>
 <html lang="uk">
