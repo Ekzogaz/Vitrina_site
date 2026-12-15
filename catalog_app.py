@@ -312,6 +312,8 @@ def _normalize_caption_text(text: str) -> str:
     text = re.sub(rf"({emoji_cls})(?=[0-9A-Za-zА-Яа-яІіЇїЄєҐґ])", r"\1 ", text)
     text = re.sub(rf"(?<=[0-9A-Za-zА-Яа-яІіЇїЄєҐґ])({emoji_cls})", r" \1", text)
     text = re.sub(r"\bм\.(?=[А-Яа-яІіЇїЄєҐґA-Za-z])", "м. ", text)
+    text = re.sub(r"\bвул\.(?=[А-Яа-яІіЇїЄєҐґA-Za-z])", "вул. ", text)
+    text = re.sub(r"(?<=\w)\(", " (", text)
     text = re.sub(r",(?=[А-Яа-яІіЇїЄєҐґA-Za-z])", ", ", text)
     text = re.sub(
         r"\bпроб\.[ \t]*([\d]{3})\b",
@@ -348,6 +350,70 @@ def _linkify_phones(html_text: str) -> str:
         return f'<a class="card-phone" href="tel:+38{digits}">{raw}</a>'
 
     return PHONE_RE.sub(repl, html_text)
+
+
+TYPE_BY_SUBCAT = {
+    "kabluchky": "Каблучка",
+    "serezhky": "Сережки",
+    "lantsyuhy": "Ланцюг",
+    "braslety": "Браслет",
+    "obruchky": "Обручка",
+    "pidvisky": "Підвіс",
+    "monety-zlytky": "Злиток",
+}
+TYPE_FIRE_RE = re.compile(r"🔥\s*([^🔥\n]+?)\s*🔥")
+CODE_PREFIX_RE = re.compile(
+    r"^\s*(?:штрих[\s\-]?код|код|артикул|barcode|code)\b[\s:№#\-]*\d+\s*",
+    re.IGNORECASE,
+)
+BARCODE_ONLY_RE = re.compile(r"^\s*\d{8,}\s*$")
+ADDRESS_LABEL_RE = re.compile(r"\s*(?:Адреса|Адрес)\s*:\s*", re.IGNORECASE)
+PHONE_LABEL_RE = re.compile(r"\s*(?:Телефон|Тел\.?)\s*:\s*", re.IGNORECASE)
+ADDRESS_HINT_RE = re.compile(
+    r"🌍|(?:^|[\s,;])(?:Адреса|Адрес)\b|(?:^|\s)м\.\s*[А-ЯІЇЄҐA-Z]|(?:^|\s)вул\.",
+    re.IGNORECASE,
+)
+
+
+def _extract_product_type(caption: str, subcat: str) -> str:
+    """Берёт название изделия из описания: «🔥 Каблучка 🔥» → «Каблучка»."""
+    if caption:
+        m = TYPE_FIRE_RE.search(caption)
+        if m:
+            name = re.sub(r"\s+", " ", m.group(1)).strip(" .,;:-")
+            if name:
+                return name
+        for line in caption.split("\n"):
+            low = line.lower()
+            if not line.strip() or "ціна" in low or "грн" in low:
+                continue
+            if ADDRESS_HINT_RE.search(line) or PHONE_RE.search(line):
+                break
+            if any(p.search(line) for _, p in SUBCAT_PATTERNS):
+                part = re.split(r"[,.;]", line, maxsplit=1)[0].strip(" .,;:-")
+                if part and len(part) <= 40:
+                    return part
+    return TYPE_BY_SUBCAT.get(subcat, "")
+
+
+def _prepare_display_caption(text: str) -> str:
+    """Оставляет в описании адрес и всё, что ниже; убирает код/штрихкод."""
+    if not text:
+        return ""
+    lines: list[str] = []
+    for raw_line in text.split("\n"):
+        line = CODE_PREFIX_RE.sub("", raw_line.strip(), count=1).strip(" ,;:-")
+        line = ADDRESS_LABEL_RE.sub("\n🌍 ", line)
+        line = PHONE_LABEL_RE.sub("\n☎️ ", line)
+        for part in line.split("\n"):
+            part = CODE_PREFIX_RE.sub("", part.strip(), count=1).strip(" ,;:-")
+            if not part or BARCODE_ONLY_RE.match(part):
+                continue
+            lines.append(part)
+    addr_idx = next((i for i, line in enumerate(lines) if ADDRESS_HINT_RE.search(line)), None)
+    if addr_idx is not None:
+        lines = lines[addr_idx:]
+    return _normalize_caption_text("\n".join(lines))
 
 
 def _strip_duplicate_specs(
@@ -511,8 +577,10 @@ def _query_all_items_from_db() -> list[dict]:
         weight_num = parse_weight_value(base_cap)
         size_label = parse_size_value(base_cap)
         hallmark = parse_hallmark_value(base_cap)
+        product_type = _extract_product_type(base_cap, subcat)
         display_cap = _normalize_caption_text(clean_caption_for_catalog(raw_cap, strip_prices=True))
         display_cap = _strip_duplicate_specs(display_cap, weight_num, size_label, hallmark)
+        display_cap = _prepare_display_caption(display_cap)
         full_cap = _normalize_caption_text(clean_caption_for_catalog(raw_cap, strip_prices=False))
         full_cap = _strip_duplicate_specs(full_cap, weight_num, size_label, hallmark)
         search_blob = _build_search_blob(display_cap, full_cap, price_num, weight_num, size_label, hallmark)
@@ -530,6 +598,7 @@ def _query_all_items_from_db() -> list[dict]:
                 "weight_num": weight_num,
                 "size_label": size_label,
                 "hallmark": hallmark,
+                "product_type": product_type,
                 "updated_at": float(r["updated_at"] or 0.0),
             }
         )
@@ -681,7 +750,7 @@ def _render_db_error_page() -> HTMLResponse:
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Ювелірна вітрина — Перший Ломбард</title>
-<link rel="stylesheet" href="/static/catalog.css?v=10">
+<link rel="stylesheet" href="/static/catalog.css?v=12">
 </head>
 <body>
   <header>
@@ -904,6 +973,8 @@ def catalog_page(
         caption_html = _linkify_phones(caption_escaped)
 
         spec_pills = []
+        if it.get("product_type"):
+            spec_pills.append(f'<span class="spec-pill spec-type">{html.escape(it["product_type"])}</span>')
         if it.get("hallmark"):
             spec_pills.append(f'<span class="spec-pill spec-probe">Проба {html.escape(it["hallmark"])}</span>')
         if it.get("size_label"):
@@ -1008,7 +1079,7 @@ def catalog_page(
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/static/catalog.css?v=10">
+<link rel="stylesheet" href="/static/catalog.css?v=12">
 </head>
 <body>
   <header>
@@ -1030,6 +1101,7 @@ def catalog_page(
     <input type="hidden" name="cat" value="{cat_hidden}">
     <div class="filters-top">
       <input type="text" name="q" value="{q_escaped}" placeholder="Пошук за описом (проба, вага, розмір, ціна...)">
+      <button type="submit" class="search-btn">Знайти</button>
       <select name="sort" aria-label="Сортування" onchange="this.form.submit()">
         <option value="new" {sel_new}>Спочатку нові</option>
         <option value="price_asc" {sel_asc}>Ціна: від дешевших</option>
