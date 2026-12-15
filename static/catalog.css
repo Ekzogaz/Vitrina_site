@@ -229,17 +229,23 @@ h1 {
 }
 
 /* Подкатегории и маленькие иконки */
+.subcat-note {
+  margin: 8px 0 6px;
+  font-size: 11.5px;
+  color: var(--muted);
+}
+
 .subcat-chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
 }
 
 .chip-btn {
   text-decoration: none;
-  padding: 8px 15px;
-  border-radius: 999px;
-  font-size: 13px;
+  padding: 7px 10px;
+  border-radius: 10px;
+  font-size: 12.5px;
   font-weight: 500;
   background: var(--surface);
   color: var(--muted);
@@ -247,7 +253,8 @@ h1 {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 6px;
+  gap: 5px;
+  white-space: nowrap;
   transition: all 0.16s ease;
 }
 
@@ -294,12 +301,15 @@ h1 {
 }
 
 /* Фильтры и поиск */
+/* Фильтры и поиск */
 .filters {
   max-width: 1240px;
-  margin: 14px auto 0;
+  margin: 20px auto 0;
   padding: 0 20px;
+}
+
+.filters-top {
   display: flex;
-  flex-wrap: wrap;
   gap: 10px;
   align-items: center;
 }
@@ -318,27 +328,14 @@ h1 {
   transition: border-color 0.16s ease, box-shadow 0.16s ease;
 }
 
-.filters input[type="text"] {
-  flex: 1 1 250px;
-  min-width: 180px;
+.filters-top input[type="text"] {
+  flex: 1 1 auto;
+  min-width: 0;
 }
 
-.filter-group {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  flex: 2 1 420px;
-}
-
-.filter-group select {
-  flex: 1 1 120px;
-}
-
-.filter-group input[type="number"] {
-  flex: 1 1 110px;
-  min-width: 96px;
-  padding: 0 10px;
-  font-size: 13px;
+.filters-top select {
+  flex: 0 0 auto;
+  width: 196px;
 }
 
 .filters input:focus,
@@ -348,11 +345,136 @@ h1 {
   box-shadow: 0 0 0 3px rgba(180, 131, 62, 0.14);
 }
 
+/* Сворачиваемые дополнительные фильтры */
+.more-filters {
+  margin-top: 12px;
+}
+
+.more-filters summary {
+  list-style: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 38px;
+  padding: 0 15px;
+  border-radius: 11px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  user-select: none;
+  transition: border-color 0.16s ease;
+}
+
+.more-filters summary::-webkit-details-marker {
+  display: none;
+}
+
+.more-filters summary::after {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border-right: 1.5px solid currentColor;
+  border-bottom: 1.5px solid currentColor;
+  transform: rotate(45deg) translateY(-2px);
+  transition: transform 0.16s ease;
+}
+
+.more-filters[open] summary::after {
+  transform: rotate(-135deg) translateY(-2px);
+}
+
+.more-filters summary:hover {
+  border-color: var(--gold);
+}
+
+.filters-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--gold);
+  color: #ffffff;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.filter-panel {
+  margin-top: 10px;
+  padding: 14px;
+  max-width: 680px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  box-shadow: var(--shadow-sm);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.filter-row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+}
+
+.field-label {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+  letter-spacing: 0.2px;
+}
+
+.field select {
+  width: 100%;
+  height: 40px;
+}
+
+.range-inputs {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.range-inputs input[type="number"] {
+  flex: 1 1 0;
+  min-width: 0;
+  width: 100%;
+  height: 40px;
+  padding: 0 10px;
+  font-size: 13px;
+}
+
+.range-sep {
+  color: var(--muted);
+  font-size: 12px;
+  flex: 0 0 auto;
+}
+
+.filter-actions {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
 .filters button {
   background: var(--gold);
   color: #fff;
   border: none;
-  padding: 0 20px;
+  padding: 0 22px;
+  height: 40px;
   cursor: pointer;
   font-weight: 600;
   box-shadow: 0 3px 10px rgba(180, 131, 62, 0.24);
@@ -365,22 +487,29 @@ h1 {
 .filters a.reset {
   display: inline-flex;
   align-items: center;
-  height: 42px;
-  padding: 0 12px;
-  color: var(--muted);
+  justify-content: center;
+  height: 40px;
+  padding: 0 16px;
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 11px;
   text-decoration: none;
   font-size: 13px;
   font-weight: 500;
+  transition: border-color 0.16s ease, background 0.16s ease;
 }
 
 .filters a.reset:hover {
   color: var(--text);
+  border-color: var(--gold);
+  background: var(--surface-soft);
 }
 
 /* Сетка карточек */
 .grid {
   max-width: 1240px;
-  margin: 20px auto 48px;
+  margin: 24px auto 48px;
   padding: 0 20px;
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(265px, 1fr));
@@ -408,7 +537,7 @@ h1 {
 .photo-wrap {
   width: 100%;
   aspect-ratio: 1 / 1;
-  background: #ffffff;
+  background: var(--surface-soft);
   border-bottom: 1px solid var(--border);
   cursor: zoom-in;
   overflow: hidden;
@@ -421,6 +550,8 @@ h1 {
   height: 100%;
   object-fit: contain;
   display: block;
+  background: #ffffff;
+  border: 1px solid var(--border);
   border-radius: 10px;
   transition: transform 0.25s ease;
 }
@@ -431,20 +562,32 @@ h1 {
 
 .zoom-hint {
   position: absolute;
-  right: 10px;
-  bottom: 10px;
-  width: 28px;
-  height: 28px;
+  right: 16px;
+  bottom: 16px;
+  width: 26px;
+  height: 26px;
   border-radius: 50%;
-  background: rgba(255, 255, 255, 0.92);
-  border: 1px solid var(--border);
+  background: rgba(255, 255, 255, 0.72);
+  border: 1px solid rgba(28, 25, 23, 0.08);
+  color: #8a8076;
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 12px;
-  opacity: 0.82;
+  opacity: 0.78;
   pointer-events: none;
-  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.08);
+  box-shadow: 0 1px 4px rgba(28, 25, 23, 0.06);
+  transition: opacity 0.16s ease, background 0.16s ease;
+}
+
+.zoom-hint svg {
+  width: 13px;
+  height: 13px;
+  display: block;
+}
+
+.card:hover .zoom-hint {
+  opacity: 0.95;
+  background: rgba(255, 255, 255, 0.9);
 }
 
 .photo-fallback {
@@ -612,9 +755,9 @@ h1 {
   }
 
   .nav-section {
-    margin-top: 12px;
+    margin-top: 14px;
     padding: 0 14px;
-    gap: 10px;
+    gap: 8px;
   }
 
   .metal-tabs {
@@ -638,48 +781,102 @@ h1 {
 
   .subcat-chips {
     display: grid;
-    grid-template-columns: repeat(2, 1fr);
-    gap: 8px;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 5px;
   }
 
   .chip-btn {
     width: 100%;
-    padding: 8px 8px;
-    font-size: 12px;
-    border-radius: 12px;
+    padding: 6px 6px;
+    font-size: 11.5px;
+    border-radius: 10px;
     white-space: nowrap;
-    gap: 5px;
+    gap: 4px;
+  }
+
+  .chip-btn span {
+    font-size: 11px;
   }
 
   .cat-icon,
   .cat-icon svg {
-    width: 13px;
-    height: 13px;
+    width: 12px;
+    height: 12px;
   }
 
   .filters {
-    margin-top: 12px;
+    margin-top: 14px;
     padding: 0 14px;
-    gap: 8px;
   }
 
-  .filters input[type="text"] {
-    flex: 1 1 100%;
-    height: 40px;
-    font-size: 13.5px;
-  }
-
-  .filter-group {
-    flex: 1 1 100%;
+  .filters-top {
     gap: 6px;
   }
 
-  .filter-group select,
-  .filter-group input[type="number"] {
-    flex: 1 1 calc(50% - 3px);
-    min-width: 0;
+  .filters-top input[type="text"] {
+    flex: 1 1 0;
+    height: 40px;
+    font-size: 13px;
+    padding: 0 10px;
+  }
+
+  .filters-top select {
+    flex: 0 0 auto;
+    width: 146px;
+    height: 40px;
+    font-size: 12px;
+    padding: 0 8px;
+  }
+
+  .more-filters {
+    margin-top: 10px;
+  }
+
+  .more-filters summary {
+    height: 36px;
+    padding: 0 13px;
+    font-size: 12.5px;
+  }
+
+  .filter-panel {
+    padding: 12px;
+    gap: 10px;
+  }
+
+  .filter-row {
+    grid-template-columns: 1fr;
+    gap: 10px;
+  }
+
+  .filter-row:first-child {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+
+  .field select,
+  .range-inputs input[type="number"] {
     height: 38px;
     font-size: 12.5px;
+  }
+
+  .field select {
+    padding: 0 8px;
+  }
+
+  .filter-actions {
+    gap: 12px;
+  }
+
+  .filters button {
+    height: 38px;
+    padding: 0 18px;
+    font-size: 13px;
+  }
+
+  .filters a.reset {
+    height: 38px;
+    padding: 0 14px;
+    font-size: 13px;
   }
 
   .tab-note {
@@ -690,27 +887,8 @@ h1 {
     font-size: 16px;
   }
 
-  .filters select {
-    flex: 1 1 auto;
-    height: 40px;
-    font-size: 13px;
-    padding: 0 10px;
-  }
-
-  .filters button {
-    height: 40px;
-    padding: 0 16px;
-    font-size: 13px;
-  }
-
-  .filters a.reset {
-    height: 34px;
-    padding: 0 4px;
-    font-size: 12.5px;
-  }
-
   .grid {
-    margin-top: 16px;
+    margin-top: 20px;
     grid-template-columns: repeat(2, 1fr);
     gap: 12px;
     padding: 0 14px;

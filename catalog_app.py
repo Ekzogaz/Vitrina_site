@@ -271,6 +271,10 @@ def parse_size_value(caption: str) -> str:
     if not m:
         return ""
     raw = re.sub(r"\s+", " ", m.group(1).strip()).replace(".", ",")
+    num = _parse_num(raw)
+    # Большие значения (40–55) — это длина ланцюга, а не размер кільця
+    if num is not None and num >= 30:
+        return f"Довжина {raw} см"
     return f"Розмір {raw}"
 
 
@@ -303,6 +307,12 @@ def _normalize_caption_text(text: str) -> str:
         return ""
     text = text.replace("\r\n", "\n").replace("\r", "\n")
     text = re.sub(r"грнн", "грн", text, flags=re.IGNORECASE)
+    # Пробелы вокруг значков и в адресе: «🔥Каблучка🔥» → «🔥 Каблучка 🔥», «м.Кривий Ріг,вул.» → «м. Кривий Ріг, вул.»
+    emoji_cls = r"[\U0001F300-\U0001FAFF\u2600-\u27BF\u2B50\u2B55\uFE0F]"
+    text = re.sub(rf"({emoji_cls})(?=[0-9A-Za-zА-Яа-яІіЇїЄєҐґ])", r"\1 ", text)
+    text = re.sub(rf"(?<=[0-9A-Za-zА-Яа-яІіЇїЄєҐґ])({emoji_cls})", r" \1", text)
+    text = re.sub(r"\bм\.(?=[А-Яа-яІіЇїЄєҐґA-Za-z])", "м. ", text)
+    text = re.sub(r",(?=[А-Яа-яІіЇїЄєҐґA-Za-z])", ", ", text)
     text = re.sub(
         r"\bпроб\.[ \t]*([\d]{3})\b",
         r"проба \1",
@@ -357,6 +367,14 @@ def _strip_duplicate_specs(
             continue
         if hallmark and HALLMARK_LINE_RE.match(line) and not re.search(r"[а-яіїєґa-z]{4,}", HALLMARK_LINE_RE.sub("", line, count=1), re.IGNORECASE):
             continue
+        if hallmark:
+            plain_line = re.sub(r"[^\w\s]", "", line).strip().lower()
+            plain_line = re.sub(r"\s+", " ", plain_line)
+            if plain_line in (hallmark, f"проба {hallmark}", f"проби {hallmark}", f"проб {hallmark}"):
+                continue
+        # Убираем строки-значки без текста (например «🔴», «🔵»)
+        if not re.search(r"[0-9A-Za-zА-Яа-яІіЇїЄєҐґ]", line):
+            continue
         if weight_num is not None:
             line = WEIGHT_INLINE_RE.sub("", line)
         if size_label:
@@ -366,7 +384,8 @@ def _strip_duplicate_specs(
         line = re.sub(r"^[ \t]*[,;:\-]+[ \t]*", "", line)
         line = re.sub(r"[ \t]*[,;:\-]+[ \t]*$", "", line)
         line = line.strip()
-        if line:
+        # После удаления характеристик строка могла остаться одним значком («🔴»)
+        if line and re.search(r"[0-9A-Za-zА-Яа-яІіЇїЄєҐґ]", line):
             out_lines.append(line)
     return "\n".join(out_lines)
 
@@ -662,7 +681,7 @@ def _render_db_error_page() -> HTMLResponse:
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Ювелірна вітрина — Перший Ломбард</title>
-<link rel="stylesheet" href="/static/catalog.css?v=8">
+<link rel="stylesheet" href="/static/catalog.css?v=10">
 </head>
 <body>
   <header>
@@ -744,9 +763,13 @@ def catalog_page(
     available_probs = sorted({it["hallmark"] for it in all_items if it.get("hallmark")})
     prob_clean = prob.strip() if prob.strip() in available_probs else ""
 
+    def _size_sort_key(s: str) -> float:
+        m = re.search(r"\d+(?:[.,]\d+)?", s)
+        return _parse_num(m.group(0)) or 0.0 if m else 0.0
+
     available_sizes = sorted(
         {it["size_label"] for it in all_items if it.get("size_label")},
-        key=lambda s: _parse_num(s.replace("Розмір", "").strip()) or 0.0,
+        key=_size_sort_key,
     )
     size_clean = size.strip() if size.strip() in available_sizes else ""
 
@@ -771,14 +794,7 @@ def catalog_page(
         if not metal_clean or it["metal"] == metal_clean
     ]
 
-    subcat_counts = {slug: 0 for slug, _ in SUBCATEGORIES}
-    for it in by_metal:
-        if it["subcat"] in subcat_counts:
-            subcat_counts[it["subcat"]] += 1
-
-    def _passes_filters(it: dict) -> bool:
-        if cat_clean and it["subcat"] != cat_clean:
-            return False
+    def _passes_non_cat_filters(it: dict) -> bool:
         if query_tokens and not all(tok in it["search_blob"] for tok in query_tokens):
             return False
         if prob_clean and it.get("hallmark") != prob_clean:
@@ -803,7 +819,14 @@ def catalog_page(
                 return False
         return True
 
-    items = [it for it in by_metal if _passes_filters(it)]
+    # Счётчики категорий считаем с учётом активных фильтров (кроме самой категории)
+    base_items = [it for it in by_metal if _passes_non_cat_filters(it)]
+    subcat_counts = {slug: 0 for slug, _ in SUBCATEGORIES}
+    for it in base_items:
+        if it["subcat"] in subcat_counts:
+            subcat_counts[it["subcat"]] += 1
+
+    items = [it for it in base_items if not cat_clean or it["subcat"] == cat_clean]
 
     if sort_clean == "price_asc":
         items.sort(key=lambda x: (x["price_num"] is None, x["price_num"] or 0.0, -x["updated_at"]))
@@ -825,14 +848,7 @@ def catalog_page(
         active_cls = "active" if metal_clean == m_slug else ""
         cls_attr = f"tab-btn {extra_cls} {active_cls}".strip()
         if m_cnt == 0:
-            cls_attr = f"{cls_attr} is-empty"
-            metal_html_parts.append(
-                f'<span class="{cls_attr}" aria-disabled="true" title="Тимчасово немає в наявності">'
-                f'<span>{html.escape(m_label)}</span>'
-                f'<span class="pill-count">0</span>'
-                f'<span class="tab-note">немає</span>'
-                f'</span>'
-            )
+            # Пустые вкладки металлов не показываем
             continue
         href = html.escape(build_url(metal=m_slug, cat=cat_clean, **filter_state))
         metal_html_parts.append(
@@ -850,7 +866,7 @@ def catalog_page(
     subcat_html_parts.append(
         f'<a class="chip-btn {all_sub_active}" href="{all_sub_href}">'
         f'<span class="cat-icon">{all_icon}</span>'
-        f'<span>Усі категорії <span>({len(by_metal)})</span></span>'
+        f'<span>Усі категорії <span>({len(base_items)})</span></span>'
         f'</a>'
     )
 
@@ -866,6 +882,20 @@ def catalog_page(
             f'</a>'
         )
     subcat_nav_html = "\n".join(subcat_html_parts)
+    has_any_filter = bool(
+        query_tokens
+        or prob_clean
+        or size_clean
+        or weight_min is not None
+        or weight_max is not None
+        or price_min is not None
+        or price_max is not None
+    )
+    subcat_note_html = (
+        '<div class="subcat-note">Кількість — з урахуванням фільтрів</div>'
+        if has_any_filter
+        else ""
+    )
 
     cards_html_parts = []
     for idx, it in enumerate(items):
@@ -891,7 +921,10 @@ def catalog_page(
             f'<div class="photo-wrap" onclick="openLightbox(\'{photo_url}\')">'
             f'<img src="{photo_url}" alt="Виріб" loading="lazy" onerror="this.style.display=\'none\'; this.nextElementSibling.style.display=\'flex\';">'
             '<div class="photo-fallback" style="display:none;">Фото тимчасово недоступне</div>'
-            '<div class="zoom-hint" title="Збільшити фото">&#128269;</div>'
+            '<div class="zoom-hint" title="Збільшити фото" aria-hidden="true">'
+            '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">'
+            '<circle cx="11" cy="11" r="7"></circle><line x1="16.2" y1="16.2" x2="21" y2="21"></line>'
+            '</svg></div>'
             '</div>'
             '<div class="card-body">'
             f'{specs_html}'
@@ -918,11 +951,23 @@ def catalog_page(
         prob_options.append(f'<option value="{html.escape(p_val)}" {sel}>{html.escape(p_val)}</option>')
     prob_options_html = "".join(prob_options)
 
+    ring_sizes = [s for s in available_sizes if s.startswith("Розмір")]
+    length_sizes = [s for s in available_sizes if s.startswith("Довжина")]
     size_options = ['<option value="">Усі розміри</option>']
-    for s_val in available_sizes:
-        sel = "selected" if size_clean == s_val else ""
-        label = s_val.replace("Розмір ", "Розмір ")
-        size_options.append(f'<option value="{html.escape(s_val)}" {sel}>{html.escape(label)}</option>')
+    if ring_sizes:
+        size_options.append('<optgroup label="Кільця, розмір">')
+        for s_val in ring_sizes:
+            sel = "selected" if size_clean == s_val else ""
+            label = s_val.replace("Розмір ", "")
+            size_options.append(f'<option value="{html.escape(s_val)}" {sel}>{html.escape(label)}</option>')
+        size_options.append('</optgroup>')
+    if length_sizes:
+        size_options.append('<optgroup label="Ланцюги, довжина">')
+        for s_val in length_sizes:
+            sel = "selected" if size_clean == s_val else ""
+            label = s_val.replace("Довжина ", "")
+            size_options.append(f'<option value="{html.escape(s_val)}" {sel}>{html.escape(label)}</option>')
+        size_options.append('</optgroup>')
     size_options_html = "".join(size_options)
 
     sel_new = "selected" if sort_clean == "new" else ""
@@ -933,6 +978,27 @@ def catalog_page(
     pmin_val = html.escape(pmin.strip() if price_min is not None else "")
     pmax_val = html.escape(pmax.strip() if price_max is not None else "")
 
+    advanced_active = bool(
+        prob_clean
+        or size_clean
+        or weight_min is not None
+        or weight_max is not None
+        or price_min is not None
+        or price_max is not None
+    )
+    details_open = " open" if advanced_active else ""
+    active_count = sum(
+        [
+            1 if prob_clean else 0,
+            1 if size_clean else 0,
+            1 if (weight_min is not None or weight_max is not None) else 0,
+            1 if (price_min is not None or price_max is not None) else 0,
+        ]
+    )
+    active_badge = (
+        f' <span class="filters-count">{active_count}</span>' if active_count else ""
+    )
+
     page_html = f"""<!DOCTYPE html>
 <html lang="uk">
 <head>
@@ -942,7 +1008,7 @@ def catalog_page(
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/static/catalog.css?v=8">
+<link rel="stylesheet" href="/static/catalog.css?v=10">
 </head>
 <body>
   <header>
@@ -956,31 +1022,61 @@ def catalog_page(
   </header>
   <nav class="nav-section">
     <div class="metal-tabs">{metal_nav_html}</div>
+    {subcat_note_html}
     <div class="subcat-chips">{subcat_nav_html}</div>
   </nav>
   <form class="filters" method="get" action="/">
     <input type="hidden" name="metal" value="{metal_hidden}">
     <input type="hidden" name="cat" value="{cat_hidden}">
-    <input type="text" name="q" value="{q_escaped}" placeholder="Пошук за описом (проба, вага, розмір, ціна...)">
-    <div class="filter-group">
-      <select name="prob" aria-label="Проба">
-        {prob_options_html}
+    <div class="filters-top">
+      <input type="text" name="q" value="{q_escaped}" placeholder="Пошук за описом (проба, вага, розмір, ціна...)">
+      <select name="sort" aria-label="Сортування" onchange="this.form.submit()">
+        <option value="new" {sel_new}>Спочатку нові</option>
+        <option value="price_asc" {sel_asc}>Ціна: від дешевших</option>
+        <option value="price_desc" {sel_desc}>Ціна: від дорожчих</option>
       </select>
-      <select name="size" aria-label="Розмір">
-        {size_options_html}
-      </select>
-      <input type="number" name="wmin" value="{wmin_val}" min="0" step="0.01" placeholder="Вага від, г" aria-label="Вага від">
-      <input type="number" name="wmax" value="{wmax_val}" min="0" step="0.01" placeholder="Вага до, г" aria-label="Вага до">
-      <input type="number" name="pmin" value="{pmin_val}" min="0" step="1" placeholder="Ціна від, грн" aria-label="Ціна від">
-      <input type="number" name="pmax" value="{pmax_val}" min="0" step="1" placeholder="Ціна до, грн" aria-label="Ціна до">
     </div>
-    <select name="sort" onchange="this.form.submit()">
-      <option value="new" {sel_new}>Спочатку нові</option>
-      <option value="price_asc" {sel_asc}>Ціна: від дешевших</option>
-      <option value="price_desc" {sel_desc}>Ціна: від дорожчих</option>
-    </select>
-    <button type="submit">Знайти</button>
-    <a class="reset" href="/">Скинути</a>
+    <details class="more-filters"{details_open}>
+      <summary>Фільтри{active_badge}</summary>
+      <div class="filter-panel">
+        <div class="filter-row">
+          <label class="field">
+            <span class="field-label">Проба</span>
+            <select name="prob" aria-label="Проба">
+              {prob_options_html}
+            </select>
+          </label>
+          <label class="field">
+            <span class="field-label">Розмір / довжина</span>
+            <select name="size" aria-label="Розмір або довжина">
+              {size_options_html}
+            </select>
+          </label>
+        </div>
+        <div class="filter-row">
+          <div class="field range-field">
+            <span class="field-label">Вага, г</span>
+            <div class="range-inputs">
+              <input type="number" name="wmin" value="{wmin_val}" min="0" step="0.01" placeholder="від" aria-label="Вага від">
+              <span class="range-sep">—</span>
+              <input type="number" name="wmax" value="{wmax_val}" min="0" step="0.01" placeholder="до" aria-label="Вага до">
+            </div>
+          </div>
+          <div class="field range-field">
+            <span class="field-label">Ціна, грн</span>
+            <div class="range-inputs">
+              <input type="number" name="pmin" value="{pmin_val}" min="0" step="1" placeholder="від" aria-label="Ціна від">
+              <span class="range-sep">—</span>
+              <input type="number" name="pmax" value="{pmax_val}" min="0" step="1" placeholder="до" aria-label="Ціна до">
+            </div>
+          </div>
+        </div>
+        <div class="filter-actions">
+          <button type="submit">Знайти</button>
+          <a class="reset" href="/">Скинути</a>
+        </div>
+      </div>
+    </details>
   </form>
   <main class="grid">{cards_html}</main>
   <div id="lightbox" class="lightbox" onclick="closeLightbox()">
