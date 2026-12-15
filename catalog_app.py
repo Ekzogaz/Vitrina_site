@@ -849,7 +849,7 @@ def _render_db_error_page() -> HTMLResponse:
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Ювелірна вітрина — Перший Ломбард</title>
-<link rel="stylesheet" href="/static/catalog.css?v=19">
+<link rel="stylesheet" href="/static/catalog.css?v=20">
 </head>
 <body>
   <header>
@@ -1228,7 +1228,7 @@ def catalog_page(
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/static/catalog.css?v=19">
+<link rel="stylesheet" href="/static/catalog.css?v=20">
 </head>
 <body>
   <header>
