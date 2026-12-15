@@ -60,8 +60,10 @@ PRICE_CURRENCY_RE = re.compile(
 
 # Извлечение веса: например "Вага 2.35 г." или "2,35 г"
 WEIGHT_EXTRACT_RE = re.compile(
-    r"(?:ваг[аиу][ \t]*[:\-]?[ \t]*)?"
-    r"(\d+(?:[.,]\d+)?)[ \t]*(?:г\.?|гр\.?|грам[а-яіїєґ]*|g)\b",
+    r"(?:\bваг[аиу][ \t]*[:\-]?[ \t]*"
+    r"(\d+(?:[.,]\d+)?)[ \t]*(?:грн|г\.?|гр\.?|грам[а-яіїєґ]*|g)\b"
+    r"|(?:ваг[аиу][ \t]*[:\-]?[ \t]*)?"
+    r"(\d+(?:[.,]\d+)?)[ \t]*(?:г\.?|гр\.?|грам[а-яіїєґ]*|g)\b)",
     re.IGNORECASE,
 )
 
@@ -79,7 +81,7 @@ HALLMARK_LABEL_RE = re.compile(
 
 # Строки, которые полностью дублируют плашки-характеристики
 WEIGHT_LINE_RE = re.compile(
-    r"^[ \t]*(?:вага|вес)[ \t]*[.:\-]?[ \t]*\d+(?:[.,]\d+)?[ \t]*(?:г\.?|гр\.?|грам[а-яіїєґ]*|g)?[ \t.,;]*$",
+    r"^[ \t]*(?:вага|вес)[ \t]*[.:\-]?[ \t]*\d+(?:[.,]\d+)?[ \t]*(?:грн|г\.?|гр\.?|грам[а-яіїєґ]*|g)?[ \t.,;]*$",
     re.IGNORECASE,
 )
 SIZE_LINE_RE = re.compile(
@@ -92,7 +94,7 @@ HALLMARK_LINE_RE = re.compile(
 )
 # Встроенные упоминания веса/размера внутри строки описания
 WEIGHT_INLINE_RE = re.compile(
-    r"(?:\bвага|\bвес)[ \t]*[.:\-]?[ \t]*\d+(?:[.,]\d+)?[ \t]*(?:г\.?|гр\.?|грам[а-яіїєґ]*|g)\b",
+    r"(?:\bвага|\bвес)[ \t]*[.:\-]?[ \t]*\d+(?:[.,]\d+)?[ \t]*(?:грн|г\.?|гр\.?|грам[а-яіїєґ]*|g)\b",
     re.IGNORECASE,
 )
 SIZE_INLINE_RE = re.compile(
@@ -161,17 +163,11 @@ SUBCAT_ICONS = {
     "monety-zlytky": '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="8" cy="8" r="5.5"/><circle cx="8" cy="8" r="2.4"/></svg>',
 }
 
-# Логотип «ПЕРШИЙ ЛОМБАРД» в шапке
-FIRST_PAWNSHOP_LOGO_SVG = """<svg viewBox="0 0 180 56" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Перший Ломбард">
-  <text x="2" y="21" fill="#4b5257" font-family="Arial Black, Impact, Inter, sans-serif" font-size="20" font-weight="900" letter-spacing="-0.4">ПЕРШИЙ</text>
-  <circle cx="101" cy="4.5" r="2.6" fill="#d92b2b"/>
-  <text x="2" y="42" fill="#4b5257" font-family="Arial Black, Impact, Inter, sans-serif" font-size="18.5" font-weight="900" letter-spacing="-0.3">ЛОМБАРД</text>
-  <rect x="2" y="47" width="35" height="5" fill="#c81e1e"/>
-  <rect x="37" y="47" width="35" height="5" fill="#1d86c8"/>
-  <rect x="72" y="47" width="35" height="5" fill="#f7e84b"/>
-  <rect x="107" y="47" width="35" height="5" fill="#177a3b"/>
-  <rect x="142" y="47" width="36" height="5" fill="#8b6fb0"/>
-</svg>"""
+# Офіційний логотип «Перший Ломбард» (lombard1.com.ua) у шапці
+FIRST_PAWNSHOP_LOGO_SVG = (
+    '<img src="/static/logo-first.svg" alt="Перший Ломбард" '
+    'width="112" height="44">' 
+)
 
 # Кэш фотографий из Telegram в памяти (до 250 фото, TTL 24 часа)
 PHOTO_CACHE_MAX = 250
@@ -261,7 +257,7 @@ def parse_weight_value(caption: str) -> float | None:
     m = WEIGHT_EXTRACT_RE.search(caption)
     if not m:
         return None
-    return _parse_num(m.group(1))
+    return _parse_num(m.group(1) or m.group(2))
 
 
 def parse_size_value(caption: str) -> str:
@@ -853,7 +849,7 @@ def _render_db_error_page() -> HTMLResponse:
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Ювелірна вітрина — Перший Ломбард</title>
-<link rel="stylesheet" href="/static/catalog.css?v=18">
+<link rel="stylesheet" href="/static/catalog.css?v=19">
 </head>
 <body>
   <header>
@@ -1232,7 +1228,7 @@ def catalog_page(
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/static/catalog.css?v=18">
+<link rel="stylesheet" href="/static/catalog.css?v=19">
 </head>
 <body>
   <header>

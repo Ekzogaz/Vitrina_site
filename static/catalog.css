@@ -68,8 +68,8 @@ header {
   flex-shrink: 0;
 }
 
-.brand-logo svg {
-  height: 34px;
+.brand-logo img {
+  height: 38px;
   width: auto;
   display: block;
 }
@@ -828,7 +828,7 @@ h1 {
     gap: 10px;
   }
 
-  .brand-logo svg {
+  .brand-logo img {
     height: 26px;
   }
 
