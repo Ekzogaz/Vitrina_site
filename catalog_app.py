@@ -302,19 +302,26 @@ def format_weight(weight_num: float | None) -> str:
     return text.replace(".", ",")
 
 
+CONTACT_EMOJI_CLASS = r"[\U0001F300-\U0001FAFF\u2600-\u27BF\u2B50\u2B55\uFE0F]"
+CONTACT_EMOJI_RE = re.compile(CONTACT_EMOJI_CLASS)
+TIME_RANGE_RE = re.compile(r"(\d{1,2})\s*[:.]\s*(\d{2})\s*[-–—]\s*(\d{1,2})\s*[:.]\s*(\d{2})")
+
+
 def _normalize_caption_text(text: str) -> str:
     if not text:
         return ""
     text = text.replace("\r\n", "\n").replace("\r", "\n")
     text = re.sub(r"грнн", "грн", text, flags=re.IGNORECASE)
+    # Битый значок внутри слова: «Г🕖рафік роботи» → «Графік роботи»
+    text = re.sub(rf"Г[\s{CONTACT_EMOJI_CLASS}]*рафік", "Графік", text)
     # Пробелы вокруг значков и в адресе: «🔥Каблучка🔥» → «🔥 Каблучка 🔥», «м.Кривий Ріг,вул.» → «м. Кривий Ріг, вул.»
-    emoji_cls = r"[\U0001F300-\U0001FAFF\u2600-\u27BF\u2B50\u2B55\uFE0F]"
+    emoji_cls = CONTACT_EMOJI_CLASS
     text = re.sub(rf"({emoji_cls})(?=[0-9A-Za-zА-Яа-яІіЇїЄєҐґ])", r"\1 ", text)
     text = re.sub(rf"(?<=[0-9A-Za-zА-Яа-яІіЇїЄєҐґ])({emoji_cls})", r" \1", text)
     text = re.sub(r"\bм\.(?=[А-Яа-яІіЇїЄєҐґA-Za-z])", "м. ", text)
     text = re.sub(r"\bвул\.(?=[А-Яа-яІіЇїЄєҐґA-Za-z])", "вул. ", text)
     text = re.sub(r"(?<=\w)\(", " (", text)
-    text = re.sub(r",(?=[А-Яа-яІіЇїЄєҐґA-Za-z])", ", ", text)
+    text = re.sub(r",(?=[А-Яа-яІіЇїЄєҐґA-Za-z(])", ", ", text)
     text = re.sub(
         r"\bпроб\.[ \t]*([\d]{3})\b",
         r"проба \1",
@@ -414,6 +421,96 @@ def _prepare_display_caption(text: str) -> str:
     if addr_idx is not None:
         lines = lines[addr_idx:]
     return _normalize_caption_text("\n".join(lines))
+
+
+def _clean_contact_line(line: str) -> str:
+    s = CONTACT_EMOJI_RE.sub("", line)
+    s = re.sub(r"\s+", " ", s).strip()
+    s = re.sub(r"^(?:Адреса|Адрес)\s*:?\s*", "", s, flags=re.IGNORECASE)
+    return s.strip()
+
+
+def _format_address(raw_address: str) -> str:
+    s = _clean_contact_line(raw_address)
+    if not s:
+        return ""
+    s = re.sub(r"\bм\.(?=[А-Яа-яІіЇїЄєҐґA-Za-z])", "м. ", s)
+    s = re.sub(r"\bвул\.(?=[А-Яа-яІіЇїЄєҐґA-Za-z])", "вул. ", s)
+    s = re.sub(r"(?<=\w)\(", " (", s)
+    s = re.sub(r",\s*", ", ", s)
+    # Дом к номеру через запятую: «вул. Шевченка 190» → «вул. Шевченка, 190»
+    s = re.sub(
+        r"(вул\.\s+[^,()]+?)\s+(\d+[А-Яа-яІіЇїЄєҐґA-Za-z]?)(?=[\s,()]|$)",
+        r"\1, \2",
+        s,
+    )
+    s = re.sub(r"\s+([,.;:])", r"\1", s)
+    s = re.sub(r"\s+", " ", s).strip(" ,;")
+    return s
+
+
+def _format_schedule(raw_schedule: str) -> str:
+    s = _clean_contact_line(raw_schedule)
+    if not s:
+        return ""
+    m = TIME_RANGE_RE.search(s)
+    if not m:
+        return s
+    start = f"{int(m.group(1))}:{m.group(2)}"
+    end = f"{int(m.group(3))}:{m.group(4)}"
+    return f"Графік роботи: {start}–{end}"
+
+
+def _format_phone(raw_phone: str) -> tuple[str, str]:
+    """Возвращает (текст для показа, href) в едином формате."""
+    m = PHONE_RE.search(raw_phone or "")
+    if not m:
+        return "", ""
+    digits = re.sub(r"\D", "", m.group(0))
+    if len(digits) == 12 and digits.startswith("38"):
+        digits = digits[2:]
+    if len(digits) != 10:
+        return "", ""
+    display = f"{digits[:3]} {digits[3:6]} {digits[6:8]} {digits[8:]}"
+    return display, f"tel:+38{digits}"
+
+
+def _extract_contact_fields(caption: str) -> dict:
+    """Разбирает описание на отдельные поля: адрес, график, телефон и остаток."""
+    address = ""
+    schedule = ""
+    phone_display = ""
+    phone_href = ""
+    extra: list[str] = []
+
+    for raw_line in (caption or "").split("\n"):
+        line = raw_line.strip()
+        if not line:
+            continue
+        phone_match = PHONE_RE.search(line)
+        if phone_match:
+            if not phone_display:
+                phone_display, phone_href = _format_phone(phone_match.group(0))
+            continue
+        if TIME_RANGE_RE.search(line) or re.search(r"\b(?:Графік|Щодня|Щоденно)\b", line, re.IGNORECASE):
+            if not schedule:
+                schedule = _format_schedule(line)
+            continue
+        if ADDRESS_HINT_RE.search(line) or "🌍" in line:
+            if not address:
+                address = _format_address(line)
+            continue
+        cleaned = _clean_contact_line(line)
+        if cleaned:
+            extra.append(cleaned)
+
+    return {
+        "address": address,
+        "schedule": schedule,
+        "phone_display": phone_display,
+        "phone_href": phone_href,
+        "extra": extra,
+    }
 
 
 def _strip_duplicate_specs(
@@ -581,6 +678,7 @@ def _query_all_items_from_db() -> list[dict]:
         display_cap = _normalize_caption_text(clean_caption_for_catalog(raw_cap, strip_prices=True))
         display_cap = _strip_duplicate_specs(display_cap, weight_num, size_label, hallmark)
         display_cap = _prepare_display_caption(display_cap)
+        contact_fields = _extract_contact_fields(display_cap)
         full_cap = _normalize_caption_text(clean_caption_for_catalog(raw_cap, strip_prices=False))
         full_cap = _strip_duplicate_specs(full_cap, weight_num, size_label, hallmark)
         search_blob = _build_search_blob(display_cap, full_cap, price_num, weight_num, size_label, hallmark)
@@ -590,6 +688,11 @@ def _query_all_items_from_db() -> list[dict]:
                 "code": r["code"],
                 "photo": r["photo"],
                 "caption": display_cap,
+                "contact_address": contact_fields["address"],
+                "contact_schedule": contact_fields["schedule"],
+                "contact_phone_display": contact_fields["phone_display"],
+                "contact_phone_href": contact_fields["phone_href"],
+                "contact_extra": contact_fields["extra"],
                 "full_caption": full_cap,
                 "search_blob": search_blob,
                 "metal": metal,
@@ -750,7 +853,7 @@ def _render_db_error_page() -> HTMLResponse:
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Ювелірна вітрина — Перший Ломбард</title>
-<link rel="stylesheet" href="/static/catalog.css?v=12">
+<link rel="stylesheet" href="/static/catalog.css?v=14">
 </head>
 <body>
   <header>
@@ -969,8 +1072,59 @@ def catalog_page(
     cards_html_parts = []
     for idx, it in enumerate(items):
         photo_url = f"/photo/{urllib.parse.quote(it['photo'], safe='')}"
-        caption_escaped = html.escape(it["caption"] or "Опис відсутній").replace("\n", "<br>")
-        caption_html = _linkify_phones(caption_escaped)
+        contact_rows = []
+        contact_address = it.get("contact_address") or ""
+        contact_schedule = it.get("contact_schedule") or ""
+        contact_phone_display = it.get("contact_phone_display") or ""
+        contact_phone_href = it.get("contact_phone_href") or ""
+        if contact_address:
+            # Скобки с районом/ориентиром не разрываем: перенос только перед ними
+            addr_match = re.match(r"^(.*?)\s*(\([^()]*\))\s*$", contact_address)
+            if addr_match:
+                addr_main = html.escape(addr_match.group(1).rstrip())
+                addr_note = html.escape(addr_match.group(2).replace(" ", "\u00a0"))
+                address_html = f'{addr_main} <span class="contact-note">{addr_note}</span>'
+            else:
+                address_html = html.escape(contact_address)
+            contact_rows.append(
+                f'<div class="contact-row"><span class="contact-icon" aria-hidden="true">🌍</span>'
+                f'<span class="contact-text">{address_html}</span></div>'
+            )
+        elif contact_phone_display:
+            contact_rows.append(
+                '<div class="contact-row"><span class="contact-icon" aria-hidden="true">🌍</span>'
+                '<span class="contact-text">Адресу уточнюйте за телефоном</span></div>'
+            )
+        if contact_schedule:
+            contact_rows.append(
+                f'<div class="contact-row"><span class="contact-icon" aria-hidden="true">🕖</span>'
+                f'<span class="contact-text">{html.escape(contact_schedule)}</span></div>'
+            )
+        else:
+            contact_rows.append(
+                '<div class="contact-row"><span class="contact-icon" aria-hidden="true">🕖</span>'
+                '<span class="contact-text">Графік уточнюйте за телефоном</span></div>'
+            )
+        for extra_line in it.get("contact_extra") or []:
+            contact_rows.append(f'<div class="contact-row"><span class="contact-text">{html.escape(extra_line)}</span></div>')
+        if contact_phone_display and contact_phone_href:
+            contact_rows.append(
+                '<div class="contact-row contact-phone-row"><span class="contact-icon" aria-hidden="true">☎️</span>'
+                f'<a class="card-phone" href="{html.escape(contact_phone_href)}">{html.escape(contact_phone_display)}</a></div>'
+            )
+        else:
+            contact_rows.append(
+                '<div class="contact-row"><span class="contact-icon" aria-hidden="true">☎️</span>'
+                '<span class="contact-text">Телефон уточнюйте в магазині</span></div>'
+            )
+        if contact_rows:
+            contacts_html = f'<div class="card-contacts">{"".join(contact_rows)}</div>'
+        else:
+            contacts_html = (
+                '<div class="card-contacts">'
+                '<div class="contact-row"><span class="contact-text">Контакти уточнюйте у менеджера</span></div>'
+                '</div>'
+            )
 
         spec_pills = []
         if it.get("product_type"):
@@ -1000,7 +1154,7 @@ def catalog_page(
             '<div class="card-body">'
             f'{specs_html}'
             f'{price_html}'
-            f'<div class="caption">{caption_html}</div>'
+            f'{contacts_html}'
             '</div>'
             '</article>'
         )
@@ -1079,7 +1233,7 @@ def catalog_page(
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/static/catalog.css?v=12">
+<link rel="stylesheet" href="/static/catalog.css?v=14">
 </head>
 <body>
   <header>

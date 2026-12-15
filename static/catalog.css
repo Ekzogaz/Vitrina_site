@@ -528,6 +528,8 @@ h1 {
   overflow: hidden;
   display: flex;
   flex-direction: column;
+  height: 100%;
+  min-width: 0;
   box-shadow: var(--shadow-sm);
   transition: transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease;
 }
@@ -614,6 +616,7 @@ h1 {
   flex-direction: column;
   gap: 10px;
   flex: 1;
+  min-width: 0;
 }
 
 /* Плашки размера и веса под фото (не перекрывают снимок) */
@@ -621,7 +624,9 @@ h1 {
   display: flex;
   flex-wrap: wrap;
   justify-content: center;
+  align-content: flex-start;
   gap: 6px;
+  min-height: 51px;
 }
 
 .spec-pill {
@@ -652,12 +657,69 @@ h1 {
   max-width: 100%;
 }
 
+.card-contacts {
+  margin-top: auto;
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.contact-row {
+  display: block;
+  min-width: 0;
+  font-size: 13px;
+  line-height: 1.45;
+  color: #2c2723;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+.contact-icon {
+  margin-right: 4px;
+  line-height: 1.45;
+}
+
+.contact-text {
+  overflow-wrap: anywhere;
+}
+
+.contact-note {
+  white-space: nowrap;
+}
+
+.contact-phone-row {
+  margin-top: 2px;
+}
+
+.contact-phone-row .card-phone {
+  display: inline-block;
+  margin: 0;
+  font-size: 19px;
+  font-weight: 700;
+  line-height: 1.25;
+  letter-spacing: 0.2px;
+  color: var(--gold-dark);
+  text-decoration: underline;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 3px;
+  white-space: nowrap;
+}
+
+.contact-phone-row .card-phone:hover {
+  color: var(--gold);
+}
+
 .caption {
   font-size: 13.5px;
   line-height: 1.5;
   color: #2c2723;
   white-space: normal;
   word-break: break-word;
+  overflow-wrap: anywhere;
+  min-width: 0;
 }
 
 .caption .card-phone {
@@ -903,6 +965,27 @@ h1 {
   }
 
   .caption .card-phone {
+    font-size: 16px;
+  }
+
+  .card-contacts {
+    padding-top: 8px;
+    gap: 5px;
+  }
+
+  .contact-row {
+    font-size: 12.5px;
+  }
+
+  .contact-icon {
+    margin-right: 3px;
+  }
+
+  .card-specs {
+    min-height: 44px;
+  }
+
+  .contact-phone-row .card-phone {
     font-size: 16px;
   }
 
