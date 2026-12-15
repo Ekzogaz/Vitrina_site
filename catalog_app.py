@@ -1,4 +1,5 @@
 import html
+import io
 import json
 import os
 import re
@@ -14,6 +15,7 @@ import psycopg2.extras
 from fastapi import FastAPI, HTTPException, Query, Response
 from fastapi.responses import HTMLResponse
 from fastapi.staticfiles import StaticFiles
+from PIL import Image, ImageOps
 
 TOKEN = os.environ.get("BOT_TOKEN", "")
 DATABASE_URL = os.environ.get("DATABASE_URL", "")
@@ -173,6 +175,7 @@ FIRST_PAWNSHOP_LOGO_SVG = (
 PHOTO_CACHE_MAX = 250
 PHOTO_CACHE_TTL = 86400.0
 _photo_cache: "OrderedDict[str, tuple[float, bytes, str]]" = OrderedDict()
+_variant_cache: "OrderedDict[str, tuple[float, bytes, str]]" = OrderedDict()
 _photo_lock = threading.Lock()
 
 # Кэш товаров из БД в памяти (TTL 45 секунд)
@@ -767,41 +770,99 @@ def _download_telegram_photo(file_id: str) -> tuple[bytes, str]:
 
 
 @app.get("/photo/{file_id}")
-def get_photo(file_id: str):
+def get_photo(
+    file_id: str,
+    w: int | None = Query(None, ge=32, le=3000),
+    f: str | None = Query(None, pattern="^(webp|jpeg)$"),
+):
     if not file_id or len(file_id) > 256:
         raise HTTPException(status_code=400, detail="Некорректный file_id")
 
     now = time.time()
+    variant_key = f"{file_id}|{w or 0}|{f or ''}" if (w or f) else ""
+    if variant_key:
+        with _photo_lock:
+            cached = _variant_cache.get(variant_key)
+            if cached is not None:
+                ts, content, ctype = cached
+                if now - ts < PHOTO_CACHE_TTL:
+                    _variant_cache.move_to_end(variant_key)
+                    return Response(
+                        content=content,
+                        media_type=ctype,
+                        headers={"Cache-Control": "public, max-age=604800"},
+                    )
+                _variant_cache.pop(variant_key, None)
+
     with _photo_lock:
         cached = _photo_cache.get(file_id)
+        original = None
         if cached is not None:
             ts, content, ctype = cached
             if now - ts < PHOTO_CACHE_TTL:
                 _photo_cache.move_to_end(file_id)
-                return Response(
-                    content=content,
-                    media_type=ctype,
-                    headers={"Cache-Control": "public, max-age=86400"},
-                )
+                original = (content, ctype)
             else:
                 _photo_cache.pop(file_id, None)
 
-    try:
-        content, ctype = _download_telegram_photo(file_id)
-    except Exception:
-        raise HTTPException(status_code=404, detail="Фото недоступно")
+    if original is None:
+        try:
+            content, ctype = _download_telegram_photo(file_id)
+        except Exception:
+            raise HTTPException(status_code=404, detail="Фото недоступно")
+        with _photo_lock:
+            _photo_cache[file_id] = (now, content, ctype)
+            _photo_cache.move_to_end(file_id)
+            while len(_photo_cache) > PHOTO_CACHE_MAX:
+                _photo_cache.popitem(last=False)
+        original = (content, ctype)
 
-    with _photo_lock:
-        _photo_cache[file_id] = (now, content, ctype)
-        _photo_cache.move_to_end(file_id)
-        while len(_photo_cache) > PHOTO_CACHE_MAX:
-            _photo_cache.popitem(last=False)
+    content, ctype = original
+    if w or f:
+        content, ctype = _optimize_image(content, ctype, w, f or "webp")
+        with _photo_lock:
+            _variant_cache[variant_key] = (now, content, ctype)
+            _variant_cache.move_to_end(variant_key)
+            while len(_variant_cache) > PHOTO_CACHE_MAX * 2:
+                _variant_cache.popitem(last=False)
+        return Response(
+            content=content,
+            media_type=ctype,
+            headers={"Cache-Control": "public, max-age=604800"},
+        )
 
     return Response(
         content=content,
         media_type=ctype,
         headers={"Cache-Control": "public, max-age=86400"},
     )
+
+
+def _optimize_image(content: bytes, ctype: str, width: int | None, fmt: str) -> tuple[bytes, str]:
+    try:
+        with Image.open(io.BytesIO(content)) as img:
+            img = ImageOps.exif_transpose(img)
+            if getattr(img, "is_animated", False):
+                img.seek(0)
+            if img.mode not in ("RGB", "L"):
+                rgb = Image.new("RGB", img.size, (255, 255, 255))
+                if img.mode in ("RGBA", "LA", "P"):
+                    rgba = img.convert("RGBA")
+                    rgb.paste(rgba, mask=rgba.split()[-1])
+                else:
+                    rgb.paste(img.convert("RGB"))
+                img = rgb
+            if width and img.width > width:
+                height = max(1, round(img.height * width / img.width))
+                img = img.resize((width, height), Image.LANCZOS)
+            out = io.BytesIO()
+            if fmt == "webp":
+                img.save(out, format="WEBP", quality=78, method=4)
+                return out.getvalue(), "image/webp"
+            img.save(out, format="JPEG", quality=80, optimize=True)
+            return out.getvalue(), "image/jpeg"
+    except Exception:
+        return content, ctype
 
 
 def build_url(
@@ -849,7 +910,7 @@ def _render_db_error_page() -> HTMLResponse:
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Ювелірна вітрина — Перший Ломбард</title>
-<link rel="stylesheet" href="/static/catalog.css?v=20">
+<link rel="stylesheet" href="/static/catalog.css?v=22">
 </head>
 <body>
   <header>
@@ -1067,7 +1128,16 @@ def catalog_page(
 
     cards_html_parts = []
     for idx, it in enumerate(items):
-        photo_url = f"/photo/{urllib.parse.quote(it['photo'], safe='')}"
+        photo_base = f"/photo/{urllib.parse.quote(it['photo'], safe='')}"
+        photo_url = f"{photo_base}?w=640&f=webp"
+        photo_srcset = (
+            f"{photo_base}?w=360&f=webp 360w, "
+            f"{photo_base}?w=640&f=webp 640w, "
+            f"{photo_base}?w=1000&f=webp 1000w"
+        )
+        lightbox_url = f"{photo_base}?w=1400&f=webp"
+        img_loading = "eager" if idx < 4 else "lazy"
+        img_fetchprio = ' fetchpriority="high"' if idx < 2 else ''
         contact_rows = []
         contact_address = it.get("contact_address") or ""
         contact_schedule = it.get("contact_schedule") or ""
@@ -1139,8 +1209,8 @@ def catalog_page(
 
         cards_html_parts.append(
             f'<article class="card" data-index="{idx}">'
-            f'<div class="photo-wrap" onclick="openLightbox(\'{photo_url}\')">'
-            f'<img src="{photo_url}" alt="Виріб" loading="lazy" onerror="this.style.display=\'none\'; this.nextElementSibling.style.display=\'flex\';">'
+            f'<div class="photo-wrap" onclick="openLightbox(\'{lightbox_url}\')">'
+            f'<img src="{photo_url}" srcset="{photo_srcset}" sizes="(max-width: 640px) 92vw, (max-width: 1100px) 46vw, 340px" alt="Виріб" loading="{img_loading}"{img_fetchprio} decoding="async" onerror="this.style.display=\'none\'; this.nextElementSibling.style.display=\'flex\';">'
             '<div class="photo-fallback" style="display:none;">Фото тимчасово недоступне</div>'
             '<div class="zoom-hint" title="Збільшити фото" aria-hidden="true">'
             '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">'
@@ -1228,7 +1298,7 @@ def catalog_page(
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/static/catalog.css?v=20">
+<link rel="stylesheet" href="/static/catalog.css?v=22">
 </head>
 <body>
   <header>
