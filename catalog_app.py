@@ -853,7 +853,7 @@ def _render_db_error_page() -> HTMLResponse:
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Ювелірна вітрина — Перший Ломбард</title>
-<link rel="stylesheet" href="/static/catalog.css?v=16">
+<link rel="stylesheet" href="/static/catalog.css?v=18">
 </head>
 <body>
   <header>
@@ -1087,34 +1087,34 @@ def catalog_page(
             else:
                 address_html = html.escape(contact_address)
             contact_rows.append(
-                f'<div class="contact-row"><span class="contact-icon" aria-hidden="true">🌍</span>'
+                f'<div class="contact-row"><span class="contact-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21s-6.5-5.4-6.5-10.4A6.5 6.5 0 0 1 12 4a6.5 6.5 0 0 1 6.5 6.6C18.5 15.6 12 21 12 21Z"/><circle cx="12" cy="10.5" r="2.3"/></svg></span>'
                 f'<span class="contact-text">{address_html}</span></div>'
             )
         elif contact_phone_display:
             contact_rows.append(
-                '<div class="contact-row"><span class="contact-icon" aria-hidden="true">🌍</span>'
+                '<div class="contact-row"><span class="contact-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21s-6.5-5.4-6.5-10.4A6.5 6.5 0 0 1 12 4a6.5 6.5 0 0 1 6.5 6.6C18.5 15.6 12 21 12 21Z"/><circle cx="12" cy="10.5" r="2.3"/></svg></span>'
                 '<span class="contact-text">Адресу уточнюйте за телефоном</span></div>'
             )
         if contact_schedule:
             contact_rows.append(
-                f'<div class="contact-row"><span class="contact-icon" aria-hidden="true">🕖</span>'
+                f'<div class="contact-row"><span class="contact-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg></span>'
                 f'<span class="contact-text">{html.escape(contact_schedule)}</span></div>'
             )
         else:
             contact_rows.append(
-                '<div class="contact-row"><span class="contact-icon" aria-hidden="true">🕖</span>'
+                '<div class="contact-row"><span class="contact-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg></span>'
                 '<span class="contact-text">Графік уточнюйте за телефоном</span></div>'
             )
         for extra_line in it.get("contact_extra") or []:
             contact_rows.append(f'<div class="contact-row"><span class="contact-text">{html.escape(extra_line)}</span></div>')
         if contact_phone_display and contact_phone_href:
             contact_rows.append(
-                '<div class="contact-row contact-phone-row"><span class="contact-icon" aria-hidden="true">☎️</span>'
+                '<div class="contact-row contact-phone-row"><span class="contact-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M6.5 3.5h3l1.5 4-2 1.5a12 12 0 0 0 6 6l1.5-2 4 1.5v3a2 2 0 0 1-2.2 2A16.5 16.5 0 0 1 4.5 5.7 2 2 0 0 1 6.5 3.5Z"/></svg></span>'
                 f'<a class="card-phone" href="{html.escape(contact_phone_href)}">{html.escape(contact_phone_display)}</a></div>'
             )
         else:
             contact_rows.append(
-                '<div class="contact-row"><span class="contact-icon" aria-hidden="true">☎️</span>'
+                '<div class="contact-row"><span class="contact-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M6.5 3.5h3l1.5 4-2 1.5a12 12 0 0 0 6 6l1.5-2 4 1.5v3a2 2 0 0 1-2.2 2A16.5 16.5 0 0 1 4.5 5.7 2 2 0 0 1 6.5 3.5Z"/></svg></span>'
                 '<span class="contact-text">Телефон уточнюйте в магазині</span></div>'
             )
         if contact_rows:
@@ -1232,7 +1232,7 @@ def catalog_page(
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/static/catalog.css?v=16">
+<link rel="stylesheet" href="/static/catalog.css?v=18">
 </head>
 <body>
   <header>
